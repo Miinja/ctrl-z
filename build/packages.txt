@@ -45,7 +45,6 @@ libimage-exiftool-perl
 clamav
 # Fingerprints of the recovered files (proof that a copy is identical)
 hashdeep
-b3sum
 # VM for suspicious disks
 qemu-system-x86
 qemu-utils

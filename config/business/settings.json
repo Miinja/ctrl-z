@@ -30,7 +30,8 @@
       "Bash(sudo cryptsetup luksFormat*)",
       "Bash(rm -rf /*)",
       "Bash(sudo rm -rf /*)",
-      "Bash(*password=*)"
+      "Bash(*password=*)",
+      "Bash(*pass=*)"
     ],
     "ask": [
       "Bash(testdisk*)",

@@ -48,6 +48,8 @@ EOF
 # The assistant starts by itself on the first console, once per boot: nobody has to
 # type a command to get going. Leaving it drops to the shell.
 cat > /etc/profile.d/ctrl-z.sh <<'EOF'
+# rclone keeps customers' cloud tokens in RAM, not in the persistent /home
+export RCLONE_CONFIG=/run/user/1000/rclone.conf
 if [ -z "${CR_AUTOSTARTED:-}" ] && [ "$(id -u)" = "1000" ] && [ "$(tty 2>/dev/null)" = "/dev/tty1" ]    && [ ! -e /run/user/1000/ctrl-z.started ]; then
   export CR_AUTOSTARTED=1
   : > /run/user/1000/ctrl-z.started 2>/dev/null || true
