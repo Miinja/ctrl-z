@@ -41,12 +41,13 @@ def _volume(img, start, size):
     return Volume(start, size, _is_ntfs(img.read(start, SECTOR)))
 
 
-def _gpt_volumes(img):
+def _gpt_volumes(img, size):
     hdr = img.read(SECTOR, SECTOR)
     if hdr[:8] != b"EFI PART":
         return []
     lba, count, esize = struct.unpack_from("<QII", hdr, 72)
-    if not 0 < count <= 4096 or esize < 128:
+    # damaged header: bound everything before allocating the entry table
+    if not 0 < count <= 1024 or esize < 128 or esize > 4096 or esize % 8 or lba * SECTOR >= size:
         return []
     table = img.read(lba * SECTOR, count * esize)
     vols = []
@@ -66,7 +67,7 @@ def find_volumes(img, size):
         return []
     parts = [struct.unpack_from("<4xB3xII", mbr, 446 + 16 * i) for i in range(4)]
     if any(t == 0xEE for t, _, _ in parts):
-        return _gpt_volumes(img)
+        return _gpt_volumes(img, size)
     # shortcut: extended partitions (0x05/0x0F/0x85) are ignored, add if a real case needs them
     return [_volume(img, lba * SECTOR, n * SECTOR)
             for t, lba, n in parts if t not in (0, 0x05, 0x0F, 0x85) and n]

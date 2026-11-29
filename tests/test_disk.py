@@ -64,6 +64,14 @@ class DiskTest(unittest.TestCase):
         self.assertEqual(disk.find_volumes(img, 10**8), [
             disk.Volume(100 * 512, 100 * 512, False), disk.Volume(200 * 512, 100 * 512, True)])
 
+    def test_gpt_corrupt_header(self):
+        for lba, count, esize in ((2, 128, 0xFFFFFFF0), (2, 0xFFFFFFFF, 128), (10**12, 128, 128)):
+            hdr = bytearray(512)
+            hdr[0:8] = b"EFI PART"
+            struct.pack_into("<QII", hdr, 72, lba, count, esize)
+            img = self.image([(0, mbr([(0xEE, 1, 0xFFFFFFFF)])), (512, hdr)])
+            self.assertEqual(disk.find_volumes(img, 10**8), [])
+
     def test_superfloppy(self):
         img = self.image([(0, ntfs_boot())])
         self.assertEqual(disk.find_volumes(img, 123456), [disk.Volume(0, 123456, True)])
