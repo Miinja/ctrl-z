@@ -1,5 +1,6 @@
-// The installer's look: palette, flat buttons, segmented selector and dark dialogs.
-// Everything is drawn with GDI+, with no external dependency.
+// The installer's look: a graphite workbench with one amber accent, like a drive's
+// activity light. Palette, keycaps, flat buttons, segmented selector and dialogs, all
+// drawn with GDI+, with no external dependency.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -12,17 +13,21 @@ namespace CtrlZ
 {
     public static class Theme
     {
-        public static readonly Color Back = Color.FromArgb(22, 24, 31);
-        public static readonly Color Surface = Color.FromArgb(32, 35, 45);
-        public static readonly Color SurfaceHi = Color.FromArgb(44, 48, 61);
-        public static readonly Color Line = Color.FromArgb(58, 63, 79);
-        public static readonly Color Text = Color.FromArgb(236, 238, 244);
-        public static readonly Color Muted = Color.FromArgb(150, 156, 175);
-        public static readonly Color Accent = Color.FromArgb(108, 140, 255);
-        public static readonly Color AccentHi = Color.FromArgb(134, 162, 255);
-        public static readonly Color Ok = Color.FromArgb(61, 214, 140);
-        public static readonly Color Danger = Color.FromArgb(240, 98, 98);
-        public static readonly Color DangerHi = Color.FromArgb(246, 128, 128);
+        public static readonly Color Deep = Color.FromArgb(15, 15, 16);       // side panel
+        public static readonly Color Back = Color.FromArgb(20, 20, 21);
+        public static readonly Color Surface = Color.FromArgb(25, 25, 27);
+        public static readonly Color SurfaceHi = Color.FromArgb(35, 35, 37);  // raised: inputs, selection
+        public static readonly Color Line = Color.FromArgb(40, 40, 42);       // hairline
+        public static readonly Color LineHi = Color.FromArgb(56, 56, 60);     // control border
+        public static readonly Color Text = Color.FromArgb(237, 237, 237);
+        public static readonly Color Secondary = Color.FromArgb(161, 161, 166);
+        public static readonly Color Muted = Color.FromArgb(133, 133, 139);
+        public static readonly Color Accent = Color.FromArgb(242, 163, 58);   // amber
+        public static readonly Color AccentHi = Color.FromArgb(246, 182, 94);
+        public static readonly Color OnAccent = Color.FromArgb(27, 18, 6);
+        public static readonly Color Ok = Color.FromArgb(76, 195, 138);
+        public static readonly Color Danger = Color.FromArgb(229, 72, 77);
+        public static readonly Color DangerHi = Color.FromArgb(236, 106, 110);
 
         public static float Scale = 1f;
 
@@ -37,6 +42,18 @@ namespace CtrlZ
         public static Font F(float size) { return new Font("Segoe UI", size); }
         public static Font F(float size, FontStyle style) { return new Font("Segoe UI", size, style); }
         public static Font Semi(float size) { return new Font("Segoe UI Semibold", size); }
+        public static Font Mono(float size) { return new Font("Consolas", size); }
+
+        /// <summary>A keyboard key: the product's signature (logo, step numbers, the command to type).</summary>
+        public static void Keycap(Graphics g, string label, RectangleF r, Font font)
+        {
+            float rad = S(5f), lip = S(3f);
+            FillRound(g, Color.FromArgb(10, 10, 11), r, rad);
+            var top = new RectangleF(r.X, r.Y, r.Width, r.Height - lip);
+            FillRound(g, Color.FromArgb(42, 42, 45), top, rad);
+            StrokeRound(g, LineHi, top, rad, 1f);
+            TextRenderer.DrawText(g, label, font, Rectangle.Round(top), Text, Center);
+        }
 
         public static GraphicsPath Round(RectangleF r, float radius)
         {
@@ -119,20 +136,32 @@ namespace CtrlZ
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Color parent = Parent != null ? Parent.BackColor : Theme.Back;
-            g.Clear(parent);
+            g.Clear(BackColor);
             var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
             float radius = Theme.S(8f);
             Color fore = Theme.Text;
 
             if (Kind == ButtonKind.Link)
             {
-                fore = !Enabled ? Theme.Line : hover ? Theme.AccentHi : Theme.Accent;
+                // Left-aligned text with a hairline underline, so links line up with their column
+                fore = !Enabled ? Theme.Muted : hover ? Theme.Text : Theme.Secondary;
+                const TextFormatFlags left = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
+                                           | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+                TextRenderer.DrawText(g, Text, Font, ClientRectangle, fore, left);
+                Size size = TextRenderer.MeasureText(g, Text, Font, ClientSize, left);
+                int under = (Height + size.Height) / 2 - Theme.S(2);
+                int width = Math.Min(Width, size.Width) - Theme.S(6);
+                using (var pen = new Pen(hover ? Theme.Secondary : Theme.LineHi, 1f))
+                    g.DrawLine(pen, Theme.S(3), under, Theme.S(3) + width, under);
+                if (Focused && ShowFocusCues)
+                    ControlPaint.DrawFocusRectangle(g, ClientRectangle, fore, BackColor);
+                return;
             }
-            else if (!Enabled)
+            if (!Enabled)
             {
                 Theme.FillRound(g, Theme.Surface, r, radius);
-                fore = Color.FromArgb(96, 101, 120);
+                Theme.StrokeRound(g, Theme.Line, r, radius, 1f);
+                fore = Theme.Muted;
             }
             else if (Kind == ButtonKind.Accent || Kind == ButtonKind.Danger)
             {
@@ -140,18 +169,18 @@ namespace CtrlZ
                                                        : (hover ? Theme.DangerHi : Theme.Danger);
                 if (down) fill = ControlPaint.Dark(fill, 0.05f);
                 Theme.FillRound(g, fill, r, radius);
-                fore = Color.FromArgb(14, 16, 24);
+                fore = Theme.OnAccent;
             }
             else
             {
-                Theme.FillRound(g, hover ? Theme.SurfaceHi : Theme.Surface, r, radius);
-                Theme.StrokeRound(g, Theme.Line, r, radius, 1f);
+                Theme.FillRound(g, down ? Theme.Surface : hover ? Color.FromArgb(44, 44, 47) : Theme.SurfaceHi, r, radius);
+                Theme.StrokeRound(g, Theme.LineHi, r, radius, 1f);
             }
-            if (Focused && ShowFocusCues && Kind != ButtonKind.Link)
-                Theme.StrokeRound(g, Theme.Text, RectangleF.Inflate(r, -2, -2), radius - 2, 1f);
+            if (Focused && ShowFocusCues)
+                Theme.StrokeRound(g, Kind == ButtonKind.Ghost || !Enabled ? Theme.Secondary : Theme.OnAccent,
+                    RectangleF.Inflate(r, -3, -3), radius - 3, 1f);
 
-            var textRect = new Rectangle(Theme.S(10), 0, Width - Theme.S(20), Height);
-            if (Kind == ButtonKind.Link) textRect = ClientRectangle;
+            var textRect = new Rectangle(Theme.S(12), 0, Width - Theme.S(24), Height);
             TextRenderer.DrawText(g, Text, Font, textRect, fore, Theme.Center);
         }
     }
@@ -208,21 +237,24 @@ namespace CtrlZ
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            g.Clear(BackColor);
             var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
             float radius = Theme.S(8f);
             Theme.FillRound(g, Theme.Surface, r, radius);
-            Theme.StrokeRound(g, Focused && ShowFocusCues ? Theme.Muted : Theme.Line, r, radius, 1f);
+            Theme.StrokeRound(g, Focused && ShowFocusCues ? Theme.Secondary : Theme.Line, r, radius, 1f);
             if (Items.Length == 0) return;
             float w = (float)Width / Items.Length;
+            float inset = Theme.S(3f);
             for (int i = 0; i < Items.Length; i++)
             {
-                var cell = new RectangleF(i * w + 3, 3, w - 6, Height - 6);
-                Color fore = Theme.Muted;
+                var cell = new RectangleF(i * w + inset, inset, w - 2 * inset, Height - 2 * inset);
+                Color fore = Enabled ? Theme.Secondary : Theme.Muted;
                 if (i == selected)
                 {
-                    Theme.FillRound(g, Enabled ? Theme.Accent : Theme.Line, cell, radius - 2);
-                    fore = Enabled ? Color.FromArgb(14, 16, 24) : Theme.Muted;
+                    // the selection is a raised step with a hairline, not a colored fill
+                    Theme.FillRound(g, Theme.SurfaceHi, cell, radius - inset);
+                    Theme.StrokeRound(g, Theme.LineHi, cell, radius - inset, 1f);
+                    fore = Enabled ? Theme.Text : Theme.Muted;
                 }
                 else if (i == hoverIndex && Enabled) fore = Theme.Text;
                 TextRenderer.DrawText(g, Items[i], Font, Rectangle.Round(cell), fore, Theme.Center);
@@ -249,10 +281,10 @@ namespace CtrlZ
             ClientSize = new Size(Theme.S(width), Theme.S(height));
             Text = "Ctrl-Z";
             Heading.Text = title;
-            Heading.Font = Theme.Semi(13f);
+            Heading.Font = Theme.F(14f);
             Heading.ForeColor = Theme.Text;
             Heading.UseMnemonic = false;
-            Heading.SetBounds(Pad, Theme.S(20), ClientSize.Width - 2 * Pad, Theme.S(30));
+            Heading.SetBounds(Pad, Theme.S(20), ClientSize.Width - 2 * Pad, Theme.S(32));
             Controls.Add(Heading);
         }
 
@@ -268,7 +300,7 @@ namespace CtrlZ
                 int w = Math.Max(Theme.S(110), TextRenderer.MeasureText(b.Text, b.Font).Width + Theme.S(36));
                 x -= w;
                 b.SetBounds(x, ClientSize.Height - Pad - h, w, h);
-                x -= Theme.S(10);
+                x -= Theme.S(12);
                 Controls.Add(b);
             }
         }
@@ -285,10 +317,10 @@ namespace CtrlZ
         public MessageDialog(string title, string text, string yes, string no, ButtonKind yesKind)
             : base(title, 500, 200)
         {
-            var body = new Label { Text = text, ForeColor = Theme.Muted, Font = Theme.F(10f), UseMnemonic = false };
+            var body = new Label { Text = text, ForeColor = Theme.Secondary, Font = Theme.F(10f), UseMnemonic = false };
             int width = ClientSize.Width - 2 * Pad;
             Size need = TextRenderer.MeasureText(text, body.Font, new Size(width, 0), Theme.Wrap | TextFormatFlags.TextBoxControl);
-            body.SetBounds(Pad, Theme.S(62), width, need.Height + Theme.S(6));
+            body.SetBounds(Pad, Theme.S(64), width, need.Height + Theme.S(8));
             Controls.Add(body);
             ClientSize = new Size(ClientSize.Width, body.Bottom + Theme.S(28) + Theme.S(38) + Pad);
 
@@ -339,12 +371,12 @@ namespace CtrlZ
             {
                 Text = L.T("Seuls les disques USB sont proposés. La clé choisie sera entièrement effacée.",
                            "Only USB disks are listed. The key you select will be completely erased."),
-                ForeColor = Theme.Muted, UseMnemonic = false
+                ForeColor = Theme.Secondary, UseMnemonic = false
             };
-            hint.SetBounds(Pad, Theme.S(54), ClientSize.Width - 2 * Pad, Theme.S(22));
+            hint.SetBounds(Pad, Theme.S(56), ClientSize.Width - 2 * Pad, Theme.S(24));
 
             list.DrawMode = DrawMode.OwnerDrawFixed;
-            list.ItemHeight = Theme.S(58);
+            list.ItemHeight = Theme.S(64);
             list.BorderStyle = BorderStyle.None;
             list.BackColor = Theme.Surface;
             list.IntegralHeight = false;
@@ -355,7 +387,7 @@ namespace CtrlZ
 
             empty.Text = L.T("Aucune clé USB détectée.\nBranchez-en une, puis cliquez sur Actualiser.",
                              "No USB key detected.\nPlug one in, then click Refresh.");
-            empty.ForeColor = Theme.Muted; empty.BackColor = Theme.Surface;
+            empty.ForeColor = Theme.Secondary; empty.BackColor = Theme.Surface;
             empty.TextAlign = ContentAlignment.MiddleCenter;
             empty.Bounds = list.Bounds;
             Controls.AddRange(new Control[] { hint, empty, list });
@@ -366,7 +398,7 @@ namespace CtrlZ
             cancel.Click += delegate { DialogResult = DialogResult.Cancel; };
             PlaceButtons(ok, cancel);
             FlatButton refresh = Button(L.T("Actualiser", "Refresh"), ButtonKind.Ghost);
-            refresh.SetBounds(Pad, ok.Top, Theme.S(120), ok.Height);
+            refresh.SetBounds(Pad, ok.Top, Theme.S(124), ok.Height);
             refresh.Click += delegate { Reload(); };
             Controls.Add(refresh);
             Load += delegate { Reload(); };
@@ -396,20 +428,25 @@ namespace CtrlZ
             g.SmoothingMode = SmoothingMode.AntiAlias;
             bool sel = (e.State & DrawItemState.Selected) != 0;
             using (var b = new SolidBrush(Theme.Surface)) g.FillRectangle(b, e.Bounds);
-            var card = new RectangleF(e.Bounds.X + 4, e.Bounds.Y + 4, e.Bounds.Width - 8, e.Bounds.Height - 8);
+            float pad = Theme.S(4f);
+            var card = new RectangleF(e.Bounds.X + pad, e.Bounds.Y + pad, e.Bounds.Width - 2 * pad, e.Bounds.Height - 2 * pad);
             if (sel)
             {
                 Theme.FillRound(g, Theme.SurfaceHi, card, Theme.S(8f));
-                Theme.StrokeRound(g, Theme.Accent, card, Theme.S(8f), 1.5f);
+                Theme.StrokeRound(g, Theme.LineHi, card, Theme.S(8f), 1f);
             }
-            int x = e.Bounds.X + Theme.S(18);
-            using (Font name = Theme.Semi(10.5f))
-                TextRenderer.DrawText(g, d.Model, name, new Rectangle(x, e.Bounds.Y + Theme.S(9), e.Bounds.Width - Theme.S(36), Theme.S(22)),
+            // radio mark: the only amber spot of the dialog is the chosen key
+            float cx = e.Bounds.X + Theme.S(24f), cy = e.Bounds.Y + e.Bounds.Height / 2f, rr = Theme.S(7f);
+            using (var p = new Pen(sel ? Theme.Accent : Theme.LineHi, Theme.S(1.5f))) g.DrawEllipse(p, cx - rr, cy - rr, 2 * rr, 2 * rr);
+            if (sel) using (var b = new SolidBrush(Theme.Accent)) g.FillEllipse(b, cx - rr / 2, cy - rr / 2, rr, rr);
+            int x = e.Bounds.X + Theme.S(44);
+            using (Font name = Theme.Semi(10f))
+                TextRenderer.DrawText(g, d.Model, name, new Rectangle(x, e.Bounds.Y + Theme.S(12), e.Bounds.Width - Theme.S(60), Theme.S(20)),
                     Theme.Text, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             string info = UsbDisk.FormatSize(d.Size) + "  ·  " + L.T("disque ", "disk ") + d.Number;
             if (d.Size > MainForm.BigDisk) info += "  ·  " + L.T("très grand pour une clé", "very large for a key");
-            TextRenderer.DrawText(g, info, Font, new Rectangle(x, e.Bounds.Y + Theme.S(31), e.Bounds.Width - Theme.S(36), Theme.S(20)),
-                d.Size > MainForm.BigDisk ? Theme.Danger : Theme.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, info, Font, new Rectangle(x, e.Bounds.Y + Theme.S(32), e.Bounds.Width - Theme.S(60), Theme.S(20)),
+                d.Size > MainForm.BigDisk ? Theme.Danger : Theme.Secondary, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
     }
 
@@ -479,14 +516,14 @@ namespace CtrlZ
             for (int i = 0; i < 5; i++)
             {
                 int y = Theme.S(64 + i * 98);
-                var label = new Label { Text = labels[i], ForeColor = Theme.Text, Font = Theme.Semi(9.5f), UseMnemonic = false };
+                var label = new Label { Text = labels[i], ForeColor = Theme.Text, Font = Theme.F(9.5f), UseMnemonic = false };
                 label.SetBounds(Pad, y, Theme.S(260), Theme.S(20));
-                var tag = new Label { Text = tags[i], ForeColor = i == 1 ? Theme.Accent : Theme.Muted, Font = Theme.F(8.5f), TextAlign = ContentAlignment.TopRight, UseMnemonic = false };
+                var tag = new Label { Text = tags[i], ForeColor = i == 1 ? Theme.Secondary : Theme.Muted, Font = Theme.F(8.5f), TextAlign = ContentAlignment.TopRight, UseMnemonic = false };
                 tag.SetBounds(Pad + Theme.S(260), y + Theme.S(2), width - Theme.S(260), Theme.S(18));
-                var frame = new Panel { BackColor = Theme.Surface };
+                var frame = new Panel { BackColor = Theme.SurfaceHi };
                 frame.SetBounds(Pad, y + Theme.S(24), width, Theme.S(32));
-                boxes[i] = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.Surface, ForeColor = Theme.Text, Font = Theme.F(10.5f), Text = values[i] };
-                boxes[i].SetBounds(Theme.S(10), Theme.S(6), width - Theme.S(20), Theme.S(22));
+                boxes[i] = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.SurfaceHi, ForeColor = Theme.Text, Font = Theme.F(10.5f), Text = values[i] };
+                boxes[i].SetBounds(Theme.S(12), Theme.S(6), width - Theme.S(24), Theme.S(20));
                 frame.Controls.Add(boxes[i]);
                 var hint = new Label { Text = help[i], ForeColor = Theme.Muted, Font = Theme.F(8.5f), UseMnemonic = false };
                 hint.SetBounds(Pad, y + Theme.S(60), width, Theme.S(34));
@@ -496,7 +533,7 @@ namespace CtrlZ
 
             var guide = new FlatButton { Kind = ButtonKind.Link, Font = Theme.F(9f),
                 Text = L.T("Guide de mise en place du serveur (ouvre le navigateur)", "Server setup guide (opens the browser)") };
-            guide.SetBounds(Pad, Theme.S(556), Theme.S(340), Theme.S(22));
+            guide.SetBounds(Pad, Theme.S(556), width, Theme.S(24));
             guide.Click += delegate { try { System.Diagnostics.Process.Start(ServerGuideUrl); } catch (Exception) { } };
             Controls.Add(guide);
 
@@ -510,7 +547,7 @@ namespace CtrlZ
             cancel.Click += delegate { DialogResult = DialogResult.Cancel; };
             PlaceButtons(ok, cancel);
             test = Button(L.T("Tester le serveur", "Test the server"), ButtonKind.Ghost);
-            test.SetBounds(Pad, ok.Top, Theme.S(170), ok.Height);
+            test.SetBounds(Pad, ok.Top, Theme.S(172), ok.Height);
             test.Click += async delegate { await TestServer(); };
             Controls.Add(test);
         }
@@ -542,7 +579,7 @@ namespace CtrlZ
                 return;
             }
             test.Enabled = false;
-            Say(L.T("Test en cours…", "Testing…"), Theme.Muted);
+            Say(L.T("Test en cours…", "Testing…"), Theme.Secondary);
             string result = await System.Threading.Tasks.Task.Run(delegate { return Probe(url, token); });
             if (IsDisposed) return;
             test.Enabled = true;
