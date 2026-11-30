@@ -126,6 +126,10 @@ else
   [ -n "$BLOB_OFF" ] && [ $(( BLOB_OFF / 1048576 + 1 )) -gt "$START_MIB" ] && START_MIB=$(( BLOB_OFF / 1048576 + 1 ))
   START_MIB=$(( START_MIB + 1 ))
   TOTAL_MIB=$(( $(blockdev --getsize64 "$DISK") / 1048576 ))
+  # The installer's update rewrites only the image: leave room for larger images by
+  # starting the persistence at 3 GiB, when the key can spare it.
+  RESERVE_MIB=3072
+  [ "$START_MIB" -lt "$RESERVE_MIB" ] && [ $(( TOTAL_MIB - RESERVE_MIB - 1 )) -ge 2048 ] && START_MIB=$RESERVE_MIB
   FREE_MIB=$(( TOTAL_MIB - START_MIB - 1 ))
 
   if [ "$FREE_MIB" -lt 2048 ]; then

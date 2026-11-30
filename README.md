@@ -109,6 +109,13 @@ administrator:
 3. **Write the key**: the installer downloads the image, checks its fingerprint, writes it,
    then reads the key back to check it. The key drawn on the left follows the progress.
 
+**Updating a key already in use**: select it, then "Update the key". Only the system is
+replaced by the latest version, in the key's edition; the Claude sign-in, the settings, the
+logs and the `CTRL-Z` partition are kept. Claude's procedures update themselves at every
+session anyway. A key made before v0.7 has no room set aside for a larger image: if the new
+version does not fit, the installer says so without writing anything, and the key has to be
+rewritten once.
+
 Bottom left: the language (FR / EN) and the online help. "Use a local file" writes an
 `.iso` you already have instead of downloading the latest release.
 

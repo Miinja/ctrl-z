@@ -90,6 +90,28 @@ namespace CtrlZ
                         log.WriteLine("verify: " + Imaging.Verify(target, length, sha, blob, null));
                         target.Position = 5; target.WriteByte(0xFF);          // deliberate corruption
                         log.WriteLine("verify_after_corruption: " + Imaging.Verify(target, length, sha, blob, null));
+
+                        // Update of a key that has booted: its first boot appended the persistence
+                        // and CTRL-Z entries to the MBR, after the image. They and their data must survive.
+                        long dataStart = Imaging.BlobOffset(length) + Imaging.BlobArea + 1024 * 1024;
+                        var s0 = new byte[512];
+                        target.Position = 0; target.Read(s0, 0, 512);
+                        s0[510] = 0x55; s0[511] = 0xAA;
+                        s0[0x1DE + 4] = 0x83; BitConverter.GetBytes((uint)(dataStart / 512)).CopyTo(s0, 0x1DE + 8);
+                        s0[0x1EE + 4] = 0x07; BitConverter.GetBytes((uint)(dataStart / 512 + 2048)).CopyTo(s0, 0x1EE + 8);
+                        target.Position = 0; target.Write(s0, 0, 512);
+                        byte[] marker = System.Text.Encoding.ASCII.GetBytes("PERSISTENCE-DATA");
+                        target.Position = dataStart; target.Write(marker, 0, marker.Length);
+                        byte[] keyStart = (byte[])s0.Clone();
+                        log.WriteLine("update_key_data_start: " + (Imaging.KeyDataStart(keyStart) == dataStart));
+                        log.WriteLine("update_fits: " + Imaging.FitsBefore(length, dataStart));
+                        log.WriteLine("update_refuses_too_big: " + !Imaging.FitsBefore(dataStart, dataStart));
+                        string sha2 = Imaging.Write(args[1], target, null, null);
+                        log.WriteLine("update_verify: " + Imaging.Verify(target, length, sha2, null, null));
+                        log.WriteLine("update_partitions_restored: " + Imaging.RestoreKeyPartitions(target, keyStart));
+                        var back = new byte[marker.Length];
+                        target.Position = dataStart; target.Read(back, 0, back.Length);
+                        log.WriteLine("update_persistence_intact: " + (System.Text.Encoding.ASCII.GetString(back) == "PERSISTENCE-DATA"));
                     }
                 }
                 File.WriteAllText(args.Length >= 4 ? args[3] : "selftest.log", log.ToString());

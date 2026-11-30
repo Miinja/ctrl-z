@@ -29,6 +29,7 @@ namespace CtrlZ
         readonly Segmented segEdition = new Segmented();
         readonly FlatButton btnDisk = new FlatButton();
         readonly FlatButton btnWrite = new FlatButton { Kind = ButtonKind.Accent };
+        readonly FlatButton btnUpdate = new FlatButton();
         readonly FlatButton lnkSettings = new FlatButton { Kind = ButtonKind.Link };
         readonly FlatButton lnkLocal = new FlatButton { Kind = ButtonKind.Link };
         readonly FlatButton lnkHelp = new FlatButton { Kind = ButtonKind.Link };
@@ -76,10 +77,11 @@ namespace CtrlZ
 
             btnWrite.Font = Theme.Semi(10f);
             btnWrite.SetBounds(Theme.S(EndX - 200), Theme.S(H - 32 - 44), Theme.S(200), Theme.S(44));
+            btnUpdate.SetBounds(Theme.S(EndX - 200 - 12 - 200), Theme.S(H - 32 - 44), Theme.S(200), Theme.S(44));
             btnClose.Font = Theme.Semi(10f);
             btnClose.SetBounds(Theme.S(EndX - 160), Theme.S(H - 32 - 44), Theme.S(160), Theme.S(44));
             btnAgain.SetBounds(Theme.S(EndX - 160 - 12 - 200), Theme.S(H - 32 - 44), Theme.S(200), Theme.S(44));
-            Controls.AddRange(new Control[] { segEdition, lnkSettings, btnDisk, lnkLocal, btnWrite, btnAgain, btnClose, segLang, lnkHelp });
+            Controls.AddRange(new Control[] { segEdition, lnkSettings, btnDisk, lnkLocal, btnUpdate, btnWrite, btnAgain, btnClose, segLang, lnkHelp });
 
             segLang.SelectedChanged += delegate { L.Lang = segLang.Selected == 0 ? "fr" : "en"; ApplyTexts(); };
             segEdition.SelectedChanged += delegate { ClearStatus(); ApplyTexts(); };
@@ -87,7 +89,8 @@ namespace CtrlZ
             btnDisk.Click += delegate { ChooseDisk(); };
             lnkSettings.Click += delegate { EditSettings(); };
             lnkLocal.Click += delegate { ChooseLocal(); };
-            btnWrite.Click += async delegate { await WriteKey(); };
+            btnWrite.Click += async delegate { await WriteKey(false); };
+            btnUpdate.Click += async delegate { await WriteKey(true); };
             btnAgain.Click += delegate { disk = null; ClearStatus(); SetView(View.Setup); };
             btnClose.Click += delegate { Close(); };
             Load += delegate { ApplyTexts(); };
@@ -119,6 +122,8 @@ namespace CtrlZ
             btnDisk.Text = disk != null ? L.T("Changer de clé", "Change key") : L.T("Choisir la clé", "Select the key");
             btnWrite.Text = L.T("Écrire la clé", "Write the key");
             btnWrite.Enabled = disk != null;
+            btnUpdate.Text = L.T("Mettre à jour la clé", "Update the key");
+            btnUpdate.Enabled = disk != null;
             lnkSettings.Text = settings.Complete
                 ? L.T("Réglages : ", "Settings: ") + settings.KeyId
                 : L.T("Remplir les réglages", "Fill in the settings");
@@ -128,7 +133,7 @@ namespace CtrlZ
             btnClose.Text = L.T("Fermer", "Close");
 
             bool setup = view == View.Setup;
-            segEdition.Visible = btnDisk.Visible = btnWrite.Visible = lnkLocal.Visible = setup;
+            segEdition.Visible = btnDisk.Visible = btnWrite.Visible = btnUpdate.Visible = lnkLocal.Visible = setup;
             lnkSettings.Visible = setup && Edition == "business";
             btnAgain.Visible = btnClose.Visible = view == View.Done;
             segLang.Enabled = view != View.Busy;
@@ -278,7 +283,7 @@ namespace CtrlZ
             PaintRow(g, 1, disk != null ? disk.Model : L.T("Clé USB", "USB key"), disk != null
                 ? UsbDisk.FormatSize(disk.Size) + "  ·  " + L.T("disque ", "disk ") + disk.Number + "\n"
                   + (big ? L.T("Très grand pour une clé : vérifiez que ce n'est pas un disque de sauvegarde.", "Very large for a key: check it is not a backup drive.")
-                         : L.T("Elle sera entièrement effacée.", "It will be completely erased."))
+                         : L.T("Écrire l'efface ; mettre à jour garde ses données.", "Writing erases it; updating keeps its data."))
                 : L.T("Branchez la clé à utiliser. Elle sera entièrement effacée.", "Plug in the key to use. It will be completely erased."),
                 big ? Theme.Danger : Theme.Secondary);
 
@@ -291,7 +296,7 @@ namespace CtrlZ
 
             if (status.Length > 0)
                 using (Font f = Theme.F(9f))
-                    Draw(g, status, f, statusIsError ? Theme.Danger : Theme.Secondary, X, H - 32 - 48, EndX - 200 - 24 - X, 48,
+                    Draw(g, status, f, statusIsError ? Theme.Danger : Theme.Secondary, X, RowY[2] + 92, EndX - X, 32,
                         Para | TextFormatFlags.EndEllipsis);
         }
 
@@ -436,17 +441,42 @@ namespace CtrlZ
             return warning + L.T("Écrire l'édition « " + EditionName(edition) + " » dessus ?", "Write the " + EditionName(edition) + " edition to it?");
         }
 
-        async Task WriteKey()
+        /// <summary>Writes a new key, or with <paramref name="update"/> replaces only the system of a
+        /// key already used: its persistence and CTRL-Z partition are left untouched.</summary>
+        async Task WriteKey(bool update)
         {
             UsbDisk target = disk;
             if (target == null) { ChooseDisk(); return; }
             string edition = Edition;
-            if (edition == "business" && !settings.Complete && !EditSettings()) return;
-            byte[] blob = Imaging.BuildBlob(BuildEnv(edition));
-
-            if (!MessageDialog.Ask(this, L.T("Effacer cette clé ?", "Erase this key?"), EraseWarning(target, edition),
-                    L.T("Effacer et écrire", "Erase and write"), L.T("Annuler", "Cancel"), true))
-                return;
+            byte[] blob = null, keyStart = null;
+            if (update)
+            {
+                try { keyStart = Disks.ReadStart(target, 65536); }
+                catch (IOException e) { MessageDialog.Show(this, L.T("Mise à jour impossible", "Update not possible"), e.Message); return; }
+                if (Imaging.KeyDataStart(keyStart) < 0)
+                {
+                    MessageDialog.Show(this, L.T("Mise à jour impossible", "Update not possible"),
+                        L.T("Cette clé n'a pas d'espace de persistance : ce n'est pas une clé Ctrl-Z, ou elle n'a jamais démarré. Utilisez « Écrire la clé ».",
+                            "This key has no persistence space: it is not a Ctrl-Z key, or it has never been booted. Use \"Write the key\"."));
+                    return;
+                }
+                edition = Imaging.KeyEdition(keyStart) ?? edition;   // keep the key's own edition
+                if (!MessageDialog.Ask(this, L.T("Mettre à jour cette clé ?", "Update this key?"),
+                        L.T("Le système de la clé sera remplacé par la dernière version de l'édition « " + EditionName(edition) + " ».\n\n"
+                          + "La connexion au compte Claude, les réglages, les journaux et la partition CTRL-Z sont conservés.",
+                            "The key's system will be replaced by the latest version of the " + EditionName(edition) + " edition.\n\n"
+                          + "The Claude account sign-in, the settings, the logs and the CTRL-Z partition are kept."),
+                        L.T("Mettre à jour", "Update"), L.T("Annuler", "Cancel"), false))
+                    return;
+            }
+            else
+            {
+                if (edition == "business" && !settings.Complete && !EditSettings()) return;
+                blob = Imaging.BuildBlob(BuildEnv(edition));
+                if (!MessageDialog.Ask(this, L.T("Effacer cette clé ?", "Erase this key?"), EraseWarning(target, edition),
+                        L.T("Effacer et écrire", "Erase and write"), L.T("Annuler", "Cancel"), true))
+                    return;
+            }
 
             phase = 0; progressStep = L.T("Préparation", "Preparing"); progressDone = progressTotal = 0;
             ClearStatus();
@@ -463,20 +493,26 @@ namespace CtrlZ
                         image = Releases.Download(Releases.Latest(edition), edition, delegate(string s, long d, long t) { Progress(0, s, d, t); });
                     }
                     long length = new FileInfo(image).Length;
-                    if (target.Size < Imaging.BlobOffset(length) + Imaging.BlobArea + 2048L * 1024 * 1024)
+                    if (update && !Imaging.FitsBefore(length, Imaging.KeyDataStart(keyStart)))
+                        throw new IOException(L.T("Cette version ne tient pas avant l'espace de persistance de la clé, créée avec une version plus ancienne de l'installeur. Rien n'a été écrit. Pour passer à cette version, utilisez « Écrire la clé » : la connexion Claude et les réglages seront à refaire, mais les prochaines mises à jour garderont tout.",
+                                                  "This version does not fit before the key's persistence space: the key was made with an older installer. Nothing was written. To move to this version, use \"Write the key\": the Claude sign-in and settings will have to be redone, but later updates will keep everything."));
+                    if (!update && target.Size < Imaging.BlobOffset(length) + Imaging.BlobArea + 2048L * 1024 * 1024)
                     {
                         string need = UsbDisk.FormatSize(length + 2200L * 1024 * 1024);
                         throw new IOException(L.T("Cette clé est trop petite : il faut au moins " + need + " (image + espace de persistance).",
                                                   "This key is too small: at least " + need + " is needed (image + persistence space)."));
                     }
 
-                    using (RawDisk raw = Disks.OpenForWrite(target))
+                    using (RawDisk raw = Disks.OpenForWrite(target, update))
                     {
                         string sha = Imaging.Write(image, raw.Stream, blob, delegate(long d, long t) { Progress(1, L.T("Écriture de la clé", "Writing the key"), d, t); });
                         raw.Stream.Flush(true);
                         if (!Imaging.Verify(raw.Stream, length, sha, blob, delegate(long d, long t) { Progress(2, L.T("Relecture de contrôle", "Verifying"), d, t); }))
                             throw new IOException(L.T("La relecture de la clé ne correspond pas à l'image. La clé est peut-être défectueuse : essayez-en une autre.",
                                                       "The key does not read back as the image. The key may be faulty: try another one."));
+                        if (update && !Imaging.RestoreKeyPartitions(raw.Stream, keyStart))
+                            throw new IOException(L.T("Le système est à jour, mais la table de partitions n'a pas pu être complétée : la persistance est intacte mais invisible. Ne réécrivez pas la clé ; demandez de l'aide.",
+                                                      "The system is updated, but the partition table could not be completed: the persistence is intact but hidden. Do not rewrite the key; ask for help."));
                     }
                 });
                 SetView(View.Done);

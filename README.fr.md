@@ -113,6 +113,13 @@ administrateur :
 3. **Écrire la clé** : l'installeur télécharge l'image, vérifie son empreinte, l'écrit,
    puis relit la clé pour contrôle. La clé dessinée à gauche suit l'avancement.
 
+**Mettre à jour une clé déjà utilisée** : choisissez-la, puis « Mettre à jour la clé ».
+Seul le système est remplacé par la dernière version, dans l'édition de la clé ; la
+connexion Claude, les réglages, les journaux et la partition `CTRL-Z` sont conservés. Les
+procédures de Claude, elles, se mettent à jour seules à chaque session. Une clé créée avant
+la v0.7 n'a pas de place prévue pour une image plus grande : si la nouvelle version ne
+tient pas, l'installeur le dit sans rien écrire, et il faut réécrire la clé une fois.
+
 En bas à gauche : la langue (FR / EN) et l'aide en ligne. « Utiliser un fichier local »
 écrit une image `.iso` que vous avez déjà, au lieu de télécharger la dernière release.
 

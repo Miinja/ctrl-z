@@ -104,6 +104,51 @@ namespace CtrlZ
             }
         }
 
+        // MBR entries 3 and 4: the persistence (type 0x83) and CTRL-Z (type 0x07) partitions
+        // that the key's first boot appends after the image. An update must keep them.
+        const int KeyEntries = 0x1DE, KeyEntriesLength = 32;
+
+        /// <summary>Byte offset where the key's own partitions start, or -1 if it has none
+        /// (not a Ctrl-Z key, or never booted, so nothing to keep).</summary>
+        public static long KeyDataStart(byte[] start)
+        {
+            if (start.Length < 512 || start[510] != 0x55 || start[511] != 0xAA) return -1;
+            if (start[KeyEntries + 4] != 0x83 || start[KeyEntries + 16 + 4] != 0x07) return -1;
+            long a = BitConverter.ToUInt32(start, KeyEntries + 8), b = BitConverter.ToUInt32(start, KeyEntries + 16 + 8);
+            return a == 0 || b == 0 ? -1 : Math.Min(a, b) * 512;
+        }
+
+        /// <summary>Edition of the image on the key, from the ISO's application identifier, or null.</summary>
+        public static string KeyEdition(byte[] start)
+        {
+            const int appId = 32768 + 574;   // primary volume descriptor, application identifier
+            if (start.Length < appId + 128) return null;
+            string app = Encoding.ASCII.GetString(start, appId, 128).ToUpperInvariant();
+            return app.Contains("(BUSINESS)") ? "business" : app.Contains("(PERSONAL)") ? "personal" : null;
+        }
+
+        /// <summary>True when the image and its settings area end before the key's own partitions.</summary>
+        public static bool FitsBefore(long imageLength, long dataStart)
+        {
+            return BlobOffset(imageLength) + BlobArea <= dataStart;
+        }
+
+        /// <summary>Puts back the key's partition entries (taken from <paramref name="oldStart"/>)
+        /// into the sector 0 the new image just wrote. Returns false if they did not stick.</summary>
+        public static bool RestoreKeyPartitions(Stream target, byte[] oldStart)
+        {
+            var s0 = new byte[512];
+            target.Position = 0;
+            if (target.Read(s0, 0, 512) != 512) return false;
+            Buffer.BlockCopy(oldStart, KeyEntries, s0, KeyEntries, KeyEntriesLength);
+            target.Position = 0;
+            target.Write(s0, 0, 512);
+            target.Flush();
+            var back = new byte[512];
+            target.Position = 0;
+            return target.Read(back, 0, 512) == 512 && KeyDataStart(back) == KeyDataStart(oldStart);
+        }
+
         /// <summary>Reads the target back and compares it with the expected checksum and the block written.</summary>
         public static bool Verify(Stream target, long imageLength, string expectedSha, byte[] blob, Action<long, long> progress)
         {

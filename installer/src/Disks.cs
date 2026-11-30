@@ -129,7 +129,7 @@ namespace CtrlZ
         /// Opens the disk for raw writing: locks and dismounts its volumes, erases its
         /// partition table. The locks are held until Dispose().
         /// </summary>
-        public static RawDisk OpenForWrite(UsbDisk disk)
+        public static RawDisk OpenForWrite(UsbDisk disk, bool keepLayout = false)
         {
             // Guard: check again right before writing that it is still the same key.
             UsbDisk now = ListUsb().Find(delegate(UsbDisk d) { return d.Number == disk.Number; });
@@ -170,7 +170,9 @@ namespace CtrlZ
                 if (h.IsInvalid)
                     throw new IOException(L.T("Ouverture de la clé impossible : ", "Could not open the key: ") + new Win32Exception(Marshal.GetLastWin32Error()).Message);
                 int r;
-                DeviceIoControl(h, IOCTL_DISK_DELETE_DRIVE_LAYOUT, null, 0, null, 0, out r, IntPtr.Zero);
+                // An update keeps the partition table: it holds the key's persistence.
+                if (!keepLayout)
+                    DeviceIoControl(h, IOCTL_DISK_DELETE_DRIVE_LAYOUT, null, 0, null, 0, out r, IntPtr.Zero);
                 DeviceIoControl(h, IOCTL_DISK_UPDATE_PROPERTIES, null, 0, null, 0, out r, IntPtr.Zero);
                 return new RawDisk(h, locks);
             }
@@ -178,6 +180,23 @@ namespace CtrlZ
             {
                 foreach (SafeFileHandle l in locks) l.Dispose();
                 throw;
+            }
+        }
+
+        /// <summary>First bytes of the disk (count: a multiple of 4096), read without writing.</summary>
+        public static byte[] ReadStart(UsbDisk disk, int count)
+        {
+            using (SafeFileHandle h = Open(PhysicalPath(disk.Number), GENERIC_READ))
+            {
+                if (h.IsInvalid)
+                    throw new IOException(L.T("Lecture de la clé impossible : ", "Could not read the key: ") + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+                using (var s = new FileStream(h, FileAccess.Read, 1, false))
+                {
+                    var buf = new byte[count];
+                    int got = 0, n;
+                    while (got < count && (n = s.Read(buf, got, count - got)) > 0) got += n;
+                    return buf;
+                }
             }
         }
 
