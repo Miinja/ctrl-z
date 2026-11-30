@@ -326,7 +326,8 @@ persistance, y range les réglages, puis efface le bloc.
 - [ ] Serveur de journaux et Forgejo — fichiers prêts dans `server/`, à déployer
 - [x] Diagnostic Windows — lanceur testé dans un conteneur `debian:trixie` sur un faux disque GPT (EFI, MSR, Windows, WinRE, BitLocker) : ruches du registre et BCD fabriqués pour le test, journaux d'événements exportés d'un vrai Windows 11 (environ 40 000 événements lus en 2 min 20 s), BitLocker ouvert en lecture seule avec les images de référence de cryptsetup (clé de récupération tapée avec des espaces, mauvaise clé refusée, mot de passe), clé retrouvée nulle part sur le disque ensuite, tous les périphériques toujours verrouillés en lecture seule
 - [ ] Diagnostic Windows — sur un vrai disque Windows, et avec une vraie session Claude, **jamais essayé** ; l'image n'a pas encore été reconstruite avec les nouveaux paquets
-- [ ] Sauvetage par priorités — `ctrlz plan` : tests unitaires seulement ; test de bout en bout sur NTFS écrit mais pas encore lancé sous Linux ; jamais essayé sur un vrai disque mourant
+- [x] Sauvetage par priorités — `ctrlz plan` : tests unitaires, et un test de bout en bout à chaque push (GitHub Actions, `debian:trixie`) : image NTFS faite avec mkntfs et ntfs-3g, sauvetage avec le vrai `ddrescue` à partir d'un mapfile vide, copie partielle montée en lecture seule, fichiers visés vérifiés par SHA-256, caches jamais lus, enregistrements MFT abîmés et zones illisibles gérés
+- [ ] Sauvetage par priorités — jamais essayé sur un vrai disque mourant
 
 ### Scénarios de récupération testés
 
