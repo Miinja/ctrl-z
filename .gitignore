@@ -20,6 +20,7 @@
 *.dmg
 *.dump
 recovered/
+tests/fixtures/
 recup_dir.*/
 jobs/
 cases/
@@ -92,3 +93,4 @@ desktop.ini
 *~
 .vscode/
 .idea/
+__pycache__/
