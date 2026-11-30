@@ -41,14 +41,16 @@ put() {
 ana=Users/Ana
 chrome="$ana/AppData/Local/Google/Chrome/User Data/Default/Cache/Cache_Data"
 
-# Fragmentation first, while the volume is empty: 200 small files, every other one deleted,
-# then a 2 MB file that should land in the holes.
-for i in $(seq -w 0 199); do put - "Filler/f$i.bin" 4096; done
-sync
-for i in $(seq -w 1 2 199); do rm "$mnt/Filler/f$i.bin"; done
-sync
-for i in $(seq -w 0 2 199); do printf 'other\tFiller/f%s.bin\n' "$i" >> "$list"; done
-put profile "$ana/Documents/fragmente.dat" 2097152
+# Fragmented file: ntfs-3g's allocator moves forward and does not refill holes left by
+# deleted files, so two files grown in turn interleave their clusters (2 MB each).
+frag="$ana/Documents/fragmente.dat"
+other_frag=Windows/System32/fragmente.dll
+put profile "$frag" 0
+put other "$other_frag" 0
+for i in $(seq 64); do
+    head -c 32768 /dev/urandom >> "$mnt/$frag"
+    head -c 32768 /dev/urandom >> "$mnt/$other_frag"
+done
 
 put profile "$ana/Documents/rapport.docx" 307200
 put profile "$ana/Documents/compta.qbw" 150000

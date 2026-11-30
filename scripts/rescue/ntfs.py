@@ -209,12 +209,15 @@ def _pieces(extents, start, size):
     return out
 
 
-def read_mft(img, vol_start, geo, mft_runs, readable: Callable[[int, int], bool]):
+def read_mft(img, vol_start, geo, mft_runs, readable: Callable[[int, int], bool], size=None):
+    """size: $MFT data size; records past it (tail of the last cluster) are not records."""
     extents, pos = [], 0
     for lcn, n in mft_runs:
         extents.append((pos, None if lcn is None else vol_start + lcn * geo.cluster_size,
                         n * geo.cluster_size))
         pos += n * geo.cluster_size
+    if size is not None:
+        pos = min(pos, size)
     rs = geo.record_size
     chunk = CHUNK - CHUNK % rs
     records, bad = {}, 0

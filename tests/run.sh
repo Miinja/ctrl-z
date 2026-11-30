@@ -17,10 +17,11 @@ if [ "$(id -u)" != 0 ] || [ -n "$missing" ]; then
 fi
 
 # a container sees only the loop nodes that existed when it started
-for i in $(seq 0 63); do
+for i in $(seq 0 255); do
     [ -e /dev/loop$i ] || mknod -m 660 /dev/loop$i b 7 $i
 done
 
+[ -e /dev/fuse ] || mknod -m 666 /dev/fuse c 10 229
 bash tests/make-ntfs-fixture.sh tests/fixtures
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT

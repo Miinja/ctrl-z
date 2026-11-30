@@ -209,6 +209,21 @@ class NtfsTest(unittest.TestCase):
         self.assertEqual(bad, 1 + 4)  # record 1 unreadable, sparse run = 4 records
         self.assertEqual(sorted(recs), [0, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15])
 
+    def test_read_mft_stops_at_data_size(self):
+        # ntfs-3g grows $MFT one record at a time: the last cluster's tail holds no record
+        geo = disk.NtfsGeometry(512, 4096, 0, 0, 1024, 1 << 20)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "img")
+            self.write_mft(p, record([file_name(5, "a.txt")]), 3)
+            with open(p, "ab") as f:
+                f.write(bytes(1024))
+            img = disk.Image(p)
+            try:
+                recs, bad = ntfs.read_mft(img, 0, geo, [(0, 1)], lambda off, size: True, size=3 * 1024)
+            finally:
+                img.close()
+        self.assertEqual((sorted(recs), bad), ([0, 1, 2], 0))
+
     def test_read_mft_speed(self):
         n = 300_000
         geo = disk.NtfsGeometry(512, 4096, 0, 0, 1024, 1 << 30)

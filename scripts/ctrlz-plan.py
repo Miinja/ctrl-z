@@ -182,7 +182,7 @@ def full_tree(img, m, v, geo, mft):
             break
         runs.append((lcn, min(n, left)))
         left -= n
-    records, bad = ntfs.read_mft(img, v.start, geo, runs, m.finished)
+    records, bad = ntfs.read_mft(img, v.start, geo, runs, m.finished, mft.size)
     return ntfs.build_tree(records, geo.cluster_size), records, bad
 
 
