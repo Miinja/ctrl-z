@@ -5,6 +5,7 @@
 #   ctrlz lang fr|en              change the key's language
 #   ctrlz events <logs folder>    errors of a Windows installation's event logs
 #   ctrlz plan <mode> <image> <mapfile> <dir>   rescue priorities (see ctrlz-plan.py)
+#   ctrlz plan init <size> <mapfile>            new rescue job: all-"?" mapfile
 #
 # A session:
 #   1. reads the installer's settings, asks for the language and the keyboard once

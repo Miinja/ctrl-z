@@ -309,7 +309,7 @@ partition, stores the settings there, then erases the block.
 - [ ] Log server and Forgejo — files ready in `server/`, to be deployed
 - [x] Windows diagnosis — launcher tested in a `debian:trixie` container on a fake GPT disk (EFI, MSR, Windows, WinRE, BitLocker): registry hives and BCD built for the test, event logs exported from a real Windows 11 (about 40,000 events read in 2 min 20 s), BitLocker opened read-only with cryptsetup's reference images (recovery key typed with spaces, wrong key refused, password), key found nowhere on disk afterwards, all devices still locked read-only
 - [ ] Windows diagnosis — on a real Windows disk, and with a real Claude session, **never tried**; the image has not been rebuilt with the new packages yet
-- [x] Priority rescue — `ctrlz plan` tested on a fabricated NTFS image only, never on a real dying disk; the end-to-end NTFS test has not yet run on Linux
+- [ ] Priority rescue — `ctrlz plan`: unit tests only; end-to-end NTFS test written but not yet run on Linux; never tried on a real dying disk
 
 ### Recovery scenarios tested
 

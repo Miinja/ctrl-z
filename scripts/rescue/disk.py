@@ -7,15 +7,21 @@ SECTOR = 512
 
 class Image:
     def __init__(self, path):
-        self.f = open(path, "rb")
+        try:
+            self.f = open(path, "rb")
+        except FileNotFoundError:
+            self.f = None  # new job: ddrescue has not created the image yet, all zeros
 
     def read(self, offset, size):
+        if self.f is None:
+            return bytes(size)
         self.f.seek(offset)
         data = self.f.read(size)
         return data + b"\0" * (size - len(data))  # sparse image: zeros past the end
 
     def close(self):
-        self.f.close()
+        if self.f:
+            self.f.close()
 
 
 class Volume(NamedTuple):

@@ -124,7 +124,15 @@ profile: documents, desktop, browsers, mail, game saves, settings; their photos,
 documents; or both). That gives `profile`, `media`, or both one after the other. Always on
 `image/image.img` and `image/image.map`, plans in `image/plan/`:
 
-1. Structure: repeat until `ctrlz plan` returns 0 (10 = more areas to read):
+0. Preparation (new job only; if `image/image.map` exists, this is a resume: do not
+   recreate it):
+   ```
+   sudo blockdev --getsize64 /dev/sdX
+   ctrlz plan init <size> image/image.map
+   mkdir -p image/plan
+   ```
+1. Structure: repeat until `ctrlz plan` returns 0 (10 = more areas to read); on every
+   round, if the disk disconnects or `ddrescue` fails, stop and warn the technician:
    ```
    ctrlz plan metadata image/image.img image/image.map image/plan
    sudo ddrescue -d -n -m image/plan/metadata.domain /dev/sdX image/image.img image/image.map
@@ -135,11 +143,20 @@ documents; or both). That gives `profile`, `media`, or both one after the other.
    ctrlz plan profile image/image.img image/image.map image/plan
    sudo ddrescue -d -n -m image/plan/profile-1.domain /dev/sdX image/image.img image/image.map
    ```
-3. Used space: `ctrlz plan used …`, then a pass with `image/plan/used.domain`.
+3. Used space (`used.domain` missing: nothing to read):
+   ```
+   ctrlz plan used image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/used.domain /dev/sdX image/image.img image/image.map
+   ```
 4. The rest: the usual `-n` then `-r3` passes (below), on the same image and mapfile.
 
+`ctrlz plan` exit 1: stop and report the message to the technician.
+
 `ctrlz plan` prints targeted files, sizes per band, unreadable records, incomplete files
-and the "incomplete MFT" warning: relay them to the technician as they are. After each
+and the "incomplete MFT" warning: relay them to the technician as they are.
+`image/plan/profile-files.tsv` (or `media-files.tsv`) lists the targeted files: path,
+size, band, `complete` or `incomplete`. Read it and give the technician the list of
+targeted files that are incomplete. After each
 step, give the percentage read (`ddrescuelog -t image/image.map`); if the disk is getting
 worse, ask whether to continue. If `ctrlz plan` returns 2 (no readable NTFS) or the volume
 is BitLocker, do the usual clone and say why.

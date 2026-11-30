@@ -1,19 +1,27 @@
 #!/usr/bin/env python3
 """Rescue priorities: write ddrescue domain mapfiles for a failing disk (read-only).
 
+  ctrlz-plan.py init <disk size in bytes> <mapfile>
   ctrlz-plan.py <metadata|profile|media|used> <image> <mapfile> <output folder>
 
-Run between `ddrescue -m <domain>` passes, always on the same image and mapfile:
+  init      new job: writes an all-"?" mapfile of the disk's size (`blockdev --getsize64`);
+            never overwrites one. The tool never opens the source disk.
+
+Then run between `ddrescue -m <domain>` passes, always on the same image and mapfile
+(an image ddrescue has not created yet reads as zeros):
   metadata  call in a loop until exit 0: partition table, NTFS boot sectors, MFT,
-            system files needed to mount, directory indexes
+            system files needed to mount, directory indexes, the other non-resident
+            attributes of every file (attribute lists, $Secure:$SDS, $BITMAP, ...)
   profile   files under Users/<name>/, minus profile-exclude.txt, in 3 size bands
   media     files whose extension is in media-extensions.txt, in 3 size bands
   used      clusters in use according to each volume's $Bitmap
 
 Exit codes: 0 plan written (metadata: nothing more to read), 10 metadata still has
 areas to read (domain written), 2 no readable NTFS volume (usual clone), 1 usage error.
-"Readable" means finished ("+") in the mapfile; only never-tried ("?") areas are
-requested, so an area that already failed is never asked again.
+"Readable" means finished ("+") in the mapfile. metadata requests only never-tried ("?")
+areas, so it never asks again for an area that already failed. profile, media and used
+request every area not finished (a later retry pass may still read a failed one), but
+the sizes "to read" they print count never-tried areas only.
 """
 import fnmatch
 import os
@@ -28,6 +36,8 @@ LANG = os.environ.get("CR_LANG", "en")
 LISTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rescue")
 MIB = 1 << 20
 SYSTEM_FILES = (2, 3, 4, 6, 9, 10)  # $LogFile $Volume $AttrDef $Bitmap $Secure $UpCase; never 8 $BadClus
+BADCLUS = 8
+WOF = "WofCompressedData"  # content of a WOF-compressed file; its unnamed $DATA is sparse
 NOT_PROFILES = {"default", "default user", "public", "all users"}
 FAILED = "*/-"
 
@@ -136,7 +146,7 @@ def plan_files(items, m):
     for label, size, ranges, complete in items:
         b = band(size)
         bands[b] += m.parts(ranges, "?" + FAILED)  # everything not already "+"
-        rows.append((label, size, b))
+        rows.append((label, size, b, complete))
         incomplete += not complete
     return bands, rows, incomplete
 
@@ -170,8 +180,31 @@ def system_tree(img, m, v, geo):
     return ntfs.build_tree(recs, geo.cluster_size)
 
 
+def vol_ranges(runs, v, geo, limit=None):
+    """Absolute ranges of `runs`, cut to the volume: a corrupted record must not send
+    ddrescue across unrelated areas."""
+    lo, hi = v.start, v.start + v.size
+    return [(max(s, lo), min(s + n, hi) - max(s, lo))
+            for s, n in ntfs.runs_to_ranges(runs, v.start, geo.cluster_size, limit) if s < hi and s + n > lo]
+
+
 def file_ranges(e, v, geo):
-    return ntfs.runs_to_ranges(e.runs, v.start, geo.cluster_size, limit=e.size)
+    # VCN-0 piece in a missing extension record: size unknown (0), keep every known run
+    return vol_ranges(e.runs, v, geo, None if not e.complete and e.size == 0 else e.size)
+
+
+def attr_ranges(e, v, geo, keep):
+    """Ranges of the entry's other non-resident attributes for which keep(type, name)."""
+    return [r for typ, name, runs in e.other_runs if keep(typ, name) for r in vol_ranges(runs, v, geo)]
+
+
+def metadata_attr(typ, name):
+    # $UsnJrnl:$J can be gigabytes; WOF content is file data, read with profile/media
+    return not (typ == ntfs.DATA and name in ("$J", WOF))
+
+
+def wof_attr(typ, name):
+    return typ == ntfs.DATA and name == WOF
 
 
 def full_tree(img, m, v, geo, mft):
@@ -249,11 +282,13 @@ def mode_metadata(img, m, size, out):
         entries, _, bad = tree
         bad_total += bad
         mft_incomplete += not mft.complete
-        need([r for e in entries.values() if e.is_dir
-              for r in ntfs.runs_to_ranges(e.index_runs, v.start, geo.cluster_size)])
+        need([r for e in entries.values() if e.is_dir for r in vol_ranges(e.index_runs, v, geo)])
+        # ntfs-3g cannot open a file (nor mount, for $MFT's own list) without its attribute list
+        need([r for e in entries.values() if e.index != BADCLUS
+              for r in attr_ranges(e, v, geo, metadata_attr)])
 
     say(f"Volumes NTFS trouvés : {len(found)}", f"NTFS volumes found: {len(found)}")
-    todo = write_plan(os.path.join(out, "metadata.domain"), want, size)
+    todo = write_plan(os.path.join(out, "metadata.domain"), want, size, m)
     say(f"Zones à lire : {human(todo)}", f"Areas to read: {human(todo)}")
     say(f"Étapes sautées (zone illisible) : {skipped[0]}", f"Steps skipped (unreadable area): {skipped[0]}")
     say(f"Enregistrements illisibles : {bad_total}", f"Unreadable records: {bad_total}")
@@ -294,16 +329,17 @@ def mode_files(mode, img, m, size, out, found):
                     continue
                 label = "?/" + best[1]  # media: the name is enough
             if profile_match(label, pats) if mode == "profile" else is_media(label, exts):
-                items.append((f"vol{n}/{label}", e.size, file_ranges(e, v, geo), e.complete))
+                ranges = file_ranges(e, v, geo) + attr_ranges(e, v, geo, wof_attr)
+                items.append((f"vol{n}/{label}", e.size, ranges, e.complete))
     bands, rows, incomplete = plan_files(items, m)
     with open(os.path.join(out, f"{mode}-files.tsv"), "w", encoding="utf-8") as f:
-        for label, fsize, b in rows:
+        for label, fsize, b, complete in rows:
             label = re.sub(r"[\t\r\n]", " ", label)  # names come from the disk
-            f.write(f"{label}\t{fsize}\t{b}\n")
+            f.write(f"{label}\t{fsize}\t{b}\t{'complete' if complete else 'incomplete'}\n")
     say(f"Volumes NTFS trouvés : {len(found)}", f"NTFS volumes found: {len(found)}")
     say(f"Fichiers visés : {len(rows)}", f"Files targeted: {len(rows)}")
     for b, ranges in bands.items():
-        todo = write_plan(os.path.join(out, f"{mode}-{b}.domain"), ranges, size)
+        todo = write_plan(os.path.join(out, f"{mode}-{b}.domain"), ranges, size, m)
         say(f"Tranche {b} : {human(todo)} à lire", f"Band {b}: {human(todo)} to read")
     say(f"Fichiers incomplets (morceau introuvable, plages connues incluses) : {incomplete}",
         f"Incomplete files (missing piece, known ranges included): {incomplete}")
@@ -328,14 +364,15 @@ def mode_used(img, m, size, out, found):
             say(f"Volume à {v.start} : $Bitmap illisible, tout le volume.",
                 f"Volume at {v.start}: $Bitmap unreadable, the whole volume.")
             ranges.append((v.start, v.size))
-    todo = write_plan(os.path.join(out, "used.domain"), m.parts(ranges, "?" + FAILED), size)
+    todo = write_plan(os.path.join(out, "used.domain"), m.parts(ranges, "?" + FAILED), size, m)
     say(f"Volumes NTFS trouvés : {len(found)}", f"NTFS volumes found: {len(found)}")
     say(f"Clusters utilisés à lire : {human(todo)}", f"Used clusters to read: {human(todo)}")
     return 0
 
 
-def write_plan(path, ranges, size):
-    """Writes the domain (whole sectors: ddrescue reads sectors) and returns its byte count.
+def write_plan(path, ranges, size, m):
+    """Writes the domain (whole sectors: ddrescue reads sectors) and returns its never-tried
+    ("?") byte count, what a -n pass will really try to read.
     An empty plan removes the file: a stale one from an earlier call must not be used again."""
     S = disk.SECTOR
     todo = ddmap.merge_ranges([(s // S * S, -(-(s + n) // S) * S - s // S * S) for s, n in ranges])
@@ -347,16 +384,52 @@ def write_plan(path, ranges, size):
             os.remove(path)
         except FileNotFoundError:
             pass
-    return sum(n for _, n in todo)
+    return sum(n for _, n in m.parts(todo, "?"))
+
+
+def mode_init(args):
+    """New job: an all-"?" mapfile covering [0, size). Never opens the source disk."""
+    try:
+        size, mapfile = int(args[0]), args[1]
+    except (IndexError, ValueError):
+        size = 0
+    if len(args) != 2 or size <= 0:
+        say("Usage : ctrlz plan init <taille du disque en octets> <mapfile>",
+            "Usage: ctrlz plan init <disk size in bytes> <mapfile>")
+        return 1
+    try:
+        with open(mapfile, "x") as f:  # "x": an existing mapfile records what was read, keep it
+            f.write("# Mapfile written by ctrlz plan init\n0x00000000     ?               1\n"
+                    f"0x00000000  0x{size:08X}  ?\n")
+    except FileExistsError:
+        say(f"Erreur : {mapfile} existe déjà, il n'est pas remplacé (il garde ce qui a déjà été lu).",
+            f"Error: {mapfile} already exists, not replaced (it records what was already read).")
+        return 1
+    except OSError as e:
+        say(f"Erreur : {e}", f"Error: {e}")
+        return 1
+    say(f"Mapfile créé : {mapfile} ({human(size)}, rien de lu)",
+        f"Mapfile created: {mapfile} ({human(size)}, nothing read)")
+    return 0
 
 
 def main(argv):
+    if argv[:1] == ["init"]:
+        return mode_init(argv[1:])
     modes = ("metadata", "profile", "media", "used")
     if len(argv) != 4 or argv[0] not in modes:
-        say("Usage : ctrlz plan <metadata|profile|media|used> <image> <mapfile> <dossier>",
-            "Usage: ctrlz plan <metadata|profile|media|used> <image> <mapfile> <folder>")
+        say("Usage : ctrlz plan <metadata|profile|media|used> <image> <mapfile> <dossier>\n"
+            "        ctrlz plan init <taille du disque en octets> <mapfile>",
+            "Usage: ctrlz plan <metadata|profile|media|used> <image> <mapfile> <folder>\n"
+            "       ctrlz plan init <disk size in bytes> <mapfile>")
         return 1
     mode, image, mapfile, out = argv
+    if not os.path.exists(mapfile):
+        say(f"Erreur : mapfile introuvable ({mapfile}). Nouveau travail : crée-le d'abord avec "
+            f"« ctrlz plan init <taille> {mapfile} » (taille : sudo blockdev --getsize64 /dev/sdX).",
+            f"Error: mapfile not found ({mapfile}). New job: create it first with "
+            f"`ctrlz plan init <size> {mapfile}` (size: sudo blockdev --getsize64 /dev/sdX).")
+        return 1
     try:
         blocks = ddmap.read_mapfile(mapfile)
         img = disk.Image(image)

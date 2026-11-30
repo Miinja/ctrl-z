@@ -81,12 +81,17 @@ class NtfsPlanTest(unittest.TestCase):
     # --- helpers ------------------------------------------------------------------------
 
     def blank(self, bad=()):
-        with open(self.copy, "wb") as f:
-            f.truncate(self.size)
-        write_map(self.map, self.size, bad, "?")
+        """A new job, as in the procedures: no image yet, the mapfile from `ctrlz plan init`."""
+        code, text = self.plan("metadata")
+        self.assertEqual(code, 1, text)
+        self.assertIn("ctrlz plan init", text)
+        code, text = self.plan("init", str(self.size), self.map)
+        self.assertEqual(code, 0, text)
+        if bad:  # simulated unreadable areas: marked as already failed
+            write_map(self.map, self.size, bad, "?")
 
-    def plan(self, mode):
-        r = subprocess.run([sys.executable, PLAN, mode, self.copy, self.map, self.out],
+    def plan(self, mode, *args):
+        r = subprocess.run([sys.executable, PLAN, mode, *(args or (self.copy, self.map, self.out))],
                            capture_output=True, text=True, env={**os.environ, "CR_LANG": "en"})
         self.assertNotIn("Traceback", r.stdout + r.stderr)
         return r.returncode, r.stdout
@@ -117,7 +122,9 @@ class NtfsPlanTest(unittest.TestCase):
 
     @contextlib.contextmanager
     def mounted(self):
-        loop = subprocess.run(["losetup", "--find", "--show", "--read-only",
+        if os.path.getsize(self.copy) < self.size:  # ddrescue does not preallocate the image
+            os.truncate(self.copy, self.size)
+        loop =subprocess.run(["losetup", "--find", "--show", "--read-only",
                                "--offset", str(self.vol.start), "--sizelimit", str(self.vol.size),
                                self.copy], capture_output=True, text=True, check=True).stdout.strip()
         mnt = tempfile.mkdtemp(dir=self.tmp)

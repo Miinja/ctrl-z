@@ -62,6 +62,7 @@ class Record:
     data_alloc: int = -1  # allocated size of the VCN-0 $DATA piece, -1 if not in this record
     data_resident: bool = False
     has_attr_list: bool = False
+    other_runs: list = field(default_factory=list)  # (type, name, runs) of other non-resident attributes
 
 
 def _name(a):
@@ -86,14 +87,14 @@ def _parse(rec, index):
         a = rec[off:off + length]
         off += length
         nonres = a[8]
+        if typ == ATTRIBUTE_LIST:
+            r.has_attr_list = True
         if typ == FILE_NAME and not nonres:
             vlen, voff = struct.unpack_from("<IH", a, 16)
             v = a[voff:voff + vlen]
             parent = struct.unpack_from("<Q", v, 0)[0]
             r.names.append((parent & REF_MASK, v[66:66 + 2 * v[64]].decode("utf-16-le", "replace"), v[65]))
             r.parent_seqs.append(parent >> 48)
-        elif typ == ATTRIBUTE_LIST:
-            r.has_attr_list = True
         elif typ == DATA and a[9] == 0:
             if not nonres:
                 r.data_size, r.data_resident = struct.unpack_from("<I", a, 16)[0], True
@@ -109,6 +110,9 @@ def _parse(rec, index):
             if not seen_index:
                 r.index_vcn, seen_index = vcn, True
             r.index_runs += parse_runlist(a[run_off:])
+        elif nonres:  # attribute list, named stream, $BITMAP, other index: ntfs-3g needs them
+            run_off = struct.unpack_from("<H", a, 32)[0]
+            r.other_runs.append((typ, _name(a), parse_runlist(a[run_off:])))
 
 
 def parse_record(buf, index, sector_size) -> Optional[Record]:
@@ -132,6 +136,7 @@ class FileEntry:
     runs: list
     index_runs: list
     complete: bool  # False when a $DATA piece (missing extension record, truncated runlist) is absent
+    other_runs: list = field(default_factory=list)  # Record.other_runs of the base and its extensions
 
 
 def _best_name(names):
@@ -173,7 +178,8 @@ def build_tree(records, cluster_size):
         by_index = sorted(parts, key=lambda p: p.index_vcn)
         entries[i] = FileEntry(i, None, r.is_dir, max(p.data_size for p in parts),
                                [run for pc in pieces for run in pc[2]],
-                               [run for p in by_index for run in p.index_runs], complete)
+                               [run for p in by_index for run in p.index_runs], complete,
+                               [o for p in parts for o in p.other_runs])
         names[i] = _best_name([n + (q,) for p in parts for n, q in zip(p.names, p.parent_seqs)])
         seqs[i] = r.seq
     paths = {ROOT: ""} if ROOT in entries else {}

@@ -91,6 +91,26 @@ class NtfsTest(unittest.TestCase):
                           nonresident(0x80, bytes([0x11, 4, 9, 0]), 0, 3, 9999, "Zone")]))
         self.assertEqual((r.data_size, r.data_runs), (10, []))
 
+    def test_other_nonresident_attributes_recorded(self):
+        # attribute list, named stream, $I30 $BITMAP, a non-$I30 index: all needed to open the file
+        r = parse(record([nonresident(0x20, bytes([0x11, 1, 70, 0]), 0, 0, 100),
+                          file_name(5, "a.txt"),
+                          nonresident(0x80, bytes([0x11, 1, 30, 0]), 0, 0, 10),
+                          nonresident(0x80, bytes([0x11, 4, 9, 0]), 0, 3, 9999, "Zone"),
+                          nonresident(0xA0, bytes([0x11, 2, 50, 0]), 0, 1, 8192, "$I30"),
+                          nonresident(0xA0, bytes([0x11, 1, 60, 0]), 0, 0, 4096, "$O"),
+                          nonresident(0xB0, bytes([0x11, 1, 40, 0]), 0, 0, 8, "$I30")]))
+        self.assertTrue(r.has_attr_list)
+        self.assertEqual(r.other_runs, [(0x20, "", [(70, 1)]), (0x80, "Zone", [(9, 4)]),
+                                        (0xA0, "$O", [(60, 1)]), (0xB0, "$I30", [(40, 1)])])
+        self.assertEqual((r.data_runs, r.index_runs), ([(30, 1)], [(50, 2)]))
+
+    def test_other_runs_merged_from_extension(self):
+        recs = self.big_file(ext_bseq=2)
+        recs[42] = parse(record([nonresident(0x80, bytes([0x11, 2, 90, 0]), 0, 1, 8000, "$SDS")],
+                                base=40, bseq=2), 42)
+        self.assertEqual(ntfs.build_tree(recs, 4096)[40].other_runs, [(0x80, "$SDS", [(90, 2)])])
+
     def test_extension_record_runs_merged(self):
         recs = {
             5: parse(record([file_name(5, ".")], is_dir=True), 5),

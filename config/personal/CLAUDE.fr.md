@@ -150,31 +150,50 @@ les deux l'un après l'autre.
 
 Toujours sur `image/image.img` et `image/image.map`, avec les plans dans `image/plan/` :
 
+0. **Préparer** (une seule fois, au début d'un nouveau travail). Note la taille du disque,
+   puis crée le mapfile avec cette taille :
+   ```
+   sudo blockdev --getsize64 /dev/sdX
+   ctrlz plan init <taille> image/image.map
+   mkdir -p image/plan
+   ```
+   Si `image/image.map` existe déjà, c'est une reprise : ne le recrée pas, passe à l'étape 1.
 1. **Structure du disque.** Répète jusqu'à ce que `ctrlz plan` rende 0 (10 = encore des
    zones à lire) :
    ```
    ctrlz plan metadata image/image.img image/image.map image/plan
    sudo ddrescue -d -n -m image/plan/metadata.domain /dev/sdX image/image.img image/image.map
    ```
+   À chaque tour, si le disque se déconnecte ou si `ddrescue` échoue, arrête-toi et
+   préviens la personne.
 2. **Ce dont la personne a besoin.** `ctrlz plan profile …` (ou `media`), puis une passe
    par fichier de plan existant, dans l'ordre 1, 2, 3 (petits fichiers d'abord ; une
-   tranche absente est vide) :
+   tranche absente est vide, passe à la suivante) :
    ```
    ctrlz plan profile image/image.img image/image.map image/plan
    sudo ddrescue -d -n -m image/plan/profile-1.domain /dev/sdX image/image.img image/image.map
    ```
    Pareil pour `profile-2`, `profile-3` (ou `media-1` à `media-3`).
-3. **Le reste de l'espace utilisé.** `ctrlz plan used …`, puis une passe avec
-   `image/plan/used.domain`.
+3. **Le reste de l'espace utilisé.** Si `image/plan/used.domain` est absent, il ne reste
+   rien à lire ici :
+   ```
+   ctrlz plan used image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/used.domain /dev/sdX image/image.img image/image.map
+   ```
 4. **Le reste du disque**, avec les passes habituelles :
    ```
    sudo ddrescue -d -n  /dev/sdX image/image.img image/image.map
    sudo ddrescue -d -r3 /dev/sdX image/image.img image/image.map
    ```
 
+Si `ctrlz plan` rend 1, arrête-toi et dis à la personne ce que le message indique.
+
 `ctrlz plan` affiche le nombre de fichiers visés, les tailles par tranche, les
 enregistrements illisibles, les fichiers incomplets et, le cas échéant, « MFT incomplète ».
-Redis-le simplement à la personne.
+Redis-le simplement à la personne. La liste des fichiers visés est dans
+`image/plan/profile-files.tsv` (ou `media-files.tsv`) : chemin, taille, tranche, puis
+`complete` ou `incomplete`. Lis-la et dis à la personne quels fichiers visés sont
+incomplets (un morceau introuvable : ils risquent d'être abîmés).
 
 Après chaque étape, donne le pourcentage lu (`ddrescuelog -t image/image.map`). Si le
 disque se dégrade (erreurs qui se multiplient, débit qui s'effondre), demande à la

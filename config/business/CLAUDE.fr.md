@@ -129,7 +129,16 @@ réglages ; ses photos, vidéos et documents ; ou les deux). Cela donne `profile
 ou les deux à la suite. Toujours sur `image/image.img` et `image/image.map`, plans dans
 `image/plan/` :
 
-1. Structure : répète jusqu'au code 0 de `ctrlz plan` (10 = encore des zones à lire) :
+0. Préparation (nouveau travail seulement ; si `image/image.map` existe, c'est une reprise :
+   ne le recrée pas) :
+   ```
+   sudo blockdev --getsize64 /dev/sdX
+   ctrlz plan init <taille> image/image.map
+   mkdir -p image/plan
+   ```
+1. Structure : répète jusqu'au code 0 de `ctrlz plan` (10 = encore des zones à lire) ; à
+   chaque tour, si le disque se déconnecte ou si `ddrescue` échoue, arrête-toi et préviens
+   le technicien :
    ```
    ctrlz plan metadata image/image.img image/image.map image/plan
    sudo ddrescue -d -n -m image/plan/metadata.domain /dev/sdX image/image.img image/image.map
@@ -140,13 +149,21 @@ ou les deux à la suite. Toujours sur `image/image.img` et `image/image.map`, pl
    ctrlz plan profile image/image.img image/image.map image/plan
    sudo ddrescue -d -n -m image/plan/profile-1.domain /dev/sdX image/image.img image/image.map
    ```
-3. Espace utilisé : `ctrlz plan used …`, puis une passe avec `image/plan/used.domain`.
+3. Espace utilisé (`used.domain` absent : rien à lire) :
+   ```
+   ctrlz plan used image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/used.domain /dev/sdX image/image.img image/image.map
+   ```
 4. Le reste : les passes habituelles `-n`, puis `-r3` (ci-dessous), sur la même image et le
    même mapfile.
 
+Code 1 de `ctrlz plan` : arrête-toi et rapporte le message au technicien.
+
 `ctrlz plan` affiche fichiers visés, tailles par tranche, enregistrements illisibles,
 fichiers incomplets et l'avertissement « MFT incomplète » : rapporte-les au technicien tels
-quels. Après chaque étape, donne le pourcentage lu (`ddrescuelog -t image/image.map`) ; si
+quels. `image/plan/profile-files.tsv` (ou `media-files.tsv`) liste les fichiers visés :
+chemin, taille, tranche, `complete` ou `incomplete`. Lis-le et donne au technicien la liste
+des fichiers visés incomplets. Après chaque étape, donne le pourcentage lu (`ddrescuelog -t image/image.map`) ; si
 le disque se dégrade, demande s'il faut continuer. Si `ctrlz plan` rend 2 (pas de NTFS
 lisible) ou si le volume est BitLocker, fais le clonage habituel et dis pourquoi.
 

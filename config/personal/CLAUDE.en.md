@@ -145,28 +145,47 @@ documents, or both. That gives `profile`, `media`, or both one after the other.
 
 Always on `image/image.img` and `image/image.map`, with the plans in `image/plan/`:
 
+0. **Prepare** (once, at the start of a new job). Note the disk's size, then create the
+   mapfile with that size:
+   ```
+   sudo blockdev --getsize64 /dev/sdX
+   ctrlz plan init <size> image/image.map
+   mkdir -p image/plan
+   ```
+   If `image/image.map` already exists, this is a resume: do not recreate it, go to step 1.
 1. **Disk structure.** Repeat until `ctrlz plan` returns 0 (10 = more areas to read):
    ```
    ctrlz plan metadata image/image.img image/image.map image/plan
    sudo ddrescue -d -n -m image/plan/metadata.domain /dev/sdX image/image.img image/image.map
    ```
+   On every round, if the disk disconnects or `ddrescue` fails, stop and tell the person.
 2. **What the person needs.** `ctrlz plan profile …` (or `media`), then one pass per plan
-   file that exists, in order 1, 2, 3 (small files first; a missing band is empty):
+   file that exists, in order 1, 2, 3 (small files first; a missing band is empty, go on
+   to the next):
    ```
    ctrlz plan profile image/image.img image/image.map image/plan
    sudo ddrescue -d -n -m image/plan/profile-1.domain /dev/sdX image/image.img image/image.map
    ```
    Same for `profile-2`, `profile-3` (or `media-1` to `media-3`).
-3. **The rest of the used space.** `ctrlz plan used …`, then a pass with
-   `image/plan/used.domain`.
+3. **The rest of the used space.** If `image/plan/used.domain` is missing, nothing is left
+   to read here:
+   ```
+   ctrlz plan used image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/used.domain /dev/sdX image/image.img image/image.map
+   ```
 4. **The rest of the disk**, with the usual passes:
    ```
    sudo ddrescue -d -n  /dev/sdX image/image.img image/image.map
    sudo ddrescue -d -r3 /dev/sdX image/image.img image/image.map
    ```
 
+If `ctrlz plan` returns 1, stop and tell the person what the message says.
+
 `ctrlz plan` prints the number of targeted files, sizes per band, unreadable records,
-incomplete files and, if needed, "incomplete MFT". Relay this plainly to the person.
+incomplete files and, if needed, "incomplete MFT". Relay this plainly to the person. The
+list of targeted files is in `image/plan/profile-files.tsv` (or `media-files.tsv`): path,
+size, band, then `complete` or `incomplete`. Read it and tell the person which targeted
+files are incomplete (a piece could not be found: they may be damaged).
 
 After each step, give the percentage read (`ddrescuelog -t image/image.map`). If the disk
 is getting worse (errors piling up, rate collapsing), ask the person whether to continue
