@@ -68,8 +68,11 @@ class NtfsPlanTest(unittest.TestCase):
             frag = [e for e in entries.values() if e.path == "Users/Ana/Documents/fragmente.dat"]
         finally:
             img.close()
-        if len(frag) != 1 or len(frag[0].runs) <= 1:
-            raise AssertionError("fixture: fragmente.dat is missing or not fragmented")
+        if len(frag) != 1:
+            raise AssertionError("fixture: fragmente.dat not found (%d matches; %d entries, %d with a path)"
+                                 % (len(frag), len(entries), len(cls.records)))
+        if len(frag[0].runs) <= 1:
+            raise AssertionError("fixture: fragmente.dat is not fragmented (runs: %r)" % (frag[0].runs,))
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
