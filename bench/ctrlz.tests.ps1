@@ -1,0 +1,24 @@
+# Tests of the pure functions of ctrlz.ps1 (no Pester, nothing touched on the PC).
+#   powershell -NoProfile -File bench\ctrlz.tests.ps1
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ctrlz.ps1') -NoRun
+
+function Assert([bool]$cond, [string]$name) {
+    if (-not $cond) { throw "FAIL: $name" }
+    Write-Output "ok - $name"
+}
+
+Assert (Test-AutoMountOff 1) 'automount off when NoAutoMount is 1'
+Assert (-not (Test-AutoMountOff 0)) 'automount on when NoAutoMount is 0'
+Assert (-not (Test-AutoMountOff $null)) 'automount on when NoAutoMount is missing'
+
+$state = '{"Devices":[{"BusId":"2-4","Description":"JMicron USB","PersistedGuid":null,"ClientIPAddress":null},{"BusId":"3-1","Description":"Realtek RTL9210","PersistedGuid":"aaaa-bbbb","ClientIPAddress":"172.20.0.2"}]}'
+$devices = @(ConvertFrom-UsbipdState $state)
+Assert ($devices.Count -eq 2) 'usbipd state gives two devices'
+Assert ($devices[0].busid -eq '2-4' -and $devices[0].description -eq 'JMicron USB') 'first device busid and description'
+Assert (-not $devices[0].shared -and -not $devices[0].attached) 'device without PersistedGuid is neither shared nor attached'
+Assert ($devices[1].shared -and $devices[1].attached) 'device with PersistedGuid and ClientIPAddress is shared and attached'
+
+Assert (Test-SettingsOutdated '3' '4') 'settings outdated when the repository has a newer version'
+Assert (-not (Test-SettingsOutdated '4' '4')) 'settings up to date when versions match'
+Assert (-not (Test-SettingsOutdated '4' '')) 'nothing to report when the repository version is missing'
