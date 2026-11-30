@@ -1,0 +1,29 @@
+# Paths under Users/<name>/ that `ctrlz plan profile` does not read.
+# One fnmatch pattern per line, lower case, relative to the profile folder, "/" as separator.
+# "*" also matches "/": "*/cache/*" catches a Cache folder at any depth.
+
+# Windows
+appdata/local/temp/*
+appdata/local/microsoft/windows/inetcache/*
+appdata/local/microsoft/windows/explorer/*
+appdata/local/microsoft/windows/explorer/thumbcache_*
+appdata/local/crashdumps/*
+
+# Browsers (Chrome, Edge, Brave, Opera, Firefox)
+*/cache/*
+*/code cache/*
+*/gpucache/*
+*/service worker/cachestorage/*
+*/cache2/*
+
+# Applications
+appdata/roaming/microsoft/teams/cache/*
+appdata/roaming/microsoft/teams/service worker/cachestorage/*
+appdata/local/packages/msteams_*/localcache/*
+appdata/roaming/discord/cache/*
+appdata/roaming/discord/code cache/*
+appdata/local/spotify/data/*
+appdata/local/spotify/storage/*
+*/steam/htmlcache/*
+*/npm-cache/*
+appdata/local/pip/cache/*

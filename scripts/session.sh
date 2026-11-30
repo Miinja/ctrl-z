@@ -4,6 +4,7 @@
 #   ctrlz                         start a session
 #   ctrlz lang fr|en              change the key's language
 #   ctrlz events <logs folder>    errors of a Windows installation's event logs
+#   ctrlz plan <mode> <image> <mapfile> <dir>   rescue priorities (see ctrlz-plan.py)
 #
 # A session:
 #   1. reads the installer's settings, asks for the language and the keyboard once
@@ -54,6 +55,12 @@ if [ "${1:-}" = "events" ]; then
   t "Lecture des journaux (une à trois minutes)…" "Reading the logs (one to three minutes)…" >&2
   # python3-evtx 0.7.4 prints a SyntaxWarning of its own on Python 3.12+: harmless, hidden.
   CR_LANG="$CR_LANG" exec python3 -W ignore::SyntaxWarning "$CR_REPO/scripts/windows-inspect.py" events "$@"
+fi
+
+# --- Rescue priorities: domains for ddrescue -m (run by Claude between passes) ------
+if [ "${1:-}" = "plan" ]; then
+  shift
+  CR_LANG="$(cr_lang)" exec python3 "$CR_REPO/scripts/ctrlz-plan.py" "$@"
 fi
 
 # --- Installer settings: read before any question (they set the language) --------
