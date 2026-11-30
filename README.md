@@ -166,6 +166,10 @@ keys and Enter. To start it again after leaving it, type `ctrlz`.
 7. Claude Code starts in the job folder. The choices above are handed to it as facts, in
    a `CLAUDE.md` file written in that folder.
 
+On a damaged NTFS disk, Claude picks a priority rescue on its own: it asks in plain words
+what the customer needs, reads the structure first, then their files (small ones first),
+then the rest. The technician types no command and picks no mode.
+
 In the business edition the assistant also asks for the technician and the job reference;
 on exit, pending logs and `report.md` are sent to the server. Offline, everything stays on
 the key and is sent at the next connected session.
@@ -305,6 +309,7 @@ partition, stores the settings there, then erases the block.
 - [ ] Log server and Forgejo — files ready in `server/`, to be deployed
 - [x] Windows diagnosis — launcher tested in a `debian:trixie` container on a fake GPT disk (EFI, MSR, Windows, WinRE, BitLocker): registry hives and BCD built for the test, event logs exported from a real Windows 11 (about 40,000 events read in 2 min 20 s), BitLocker opened read-only with cryptsetup's reference images (recovery key typed with spaces, wrong key refused, password), key found nowhere on disk afterwards, all devices still locked read-only
 - [ ] Windows diagnosis — on a real Windows disk, and with a real Claude session, **never tried**; the image has not been rebuilt with the new packages yet
+- [x] Priority rescue — `ctrlz plan` tested on a fabricated NTFS image only, never on a real dying disk; the end-to-end NTFS test has not yet run on Linux
 
 ### Recovery scenarios tested
 

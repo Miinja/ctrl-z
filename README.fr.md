@@ -176,6 +176,10 @@ Pour le relancer après l'avoir quitté, taper `ctrlz`.
 7. Claude Code démarre dans le dossier du job. Les choix ci-dessus lui sont transmis comme
    des faits, dans un fichier `CLAUDE.md` écrit dans ce dossier.
 
+Sur un disque NTFS abîmé, Claude choisit seul un sauvetage par priorités : il demande en
+clair ce dont le client a besoin, lit d'abord la structure, puis ses fichiers (petits
+d'abord), puis le reste. Le technicien ne tape aucune commande et ne choisit aucun mode.
+
 En édition entreprise, l'assistant demande aussi le technicien et la référence du job ; à
 la fermeture, les journaux en attente et `report.md` partent au serveur. Hors ligne, tout
 reste sur la clé et part à la prochaine session connectée.
@@ -322,6 +326,7 @@ persistance, y range les réglages, puis efface le bloc.
 - [ ] Serveur de journaux et Forgejo — fichiers prêts dans `server/`, à déployer
 - [x] Diagnostic Windows — lanceur testé dans un conteneur `debian:trixie` sur un faux disque GPT (EFI, MSR, Windows, WinRE, BitLocker) : ruches du registre et BCD fabriqués pour le test, journaux d'événements exportés d'un vrai Windows 11 (environ 40 000 événements lus en 2 min 20 s), BitLocker ouvert en lecture seule avec les images de référence de cryptsetup (clé de récupération tapée avec des espaces, mauvaise clé refusée, mot de passe), clé retrouvée nulle part sur le disque ensuite, tous les périphériques toujours verrouillés en lecture seule
 - [ ] Diagnostic Windows — sur un vrai disque Windows, et avec une vraie session Claude, **jamais essayé** ; l'image n'a pas encore été reconstruite avec les nouveaux paquets
+- [x] Sauvetage par priorités — outil `ctrlz plan` testé sur une image NTFS fabriquée seulement, jamais sur un vrai disque mourant ; le test de bout en bout sur NTFS n'a pas encore tourné sous Linux
 
 ### Scénarios de récupération testés
 

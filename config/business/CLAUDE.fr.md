@@ -89,17 +89,25 @@ Fais confirmer par le technicien : quel disque est la source (numéro de série)
 support est la destination. Vérifie que la destination a plus d'espace libre que la taille
 du disque source (`df -h "$RECOVERY_JOB_DIR"`). Sinon, arrête-toi.
 
+**Réorientation.** Le technicien a choisi « Récupérer des fichiers » ou « Diagnostiquer
+Windows » au démarrage. Si sa description ne correspond pas (récupération alors que seul
+Windows est en cause, diagnostic alors que ce sont les fichiers), ou si le disque est bien
+plus sain ou plus abîmé que décrit, dis-le avec la raison et propose le mode ou la méthode
+adaptés. Bascule sur son accord et note-le dans `notes.md`.
+
 ### 2. Évaluer l'état du disque
 
 Regarde les secteurs réalloués, en attente, non corrigibles, les erreurs CRC, la
 température. Classe le disque :
 
-- **Sain** : clonage normal.
-- **Dégradé** (secteurs en attente, erreurs de lecture) : cloner immédiatement, sans autre
-  lecture préalable.
+- **Sain** : clonage complet.
+- **Dégradé** (secteurs en attente, erreurs de lecture) : sauvetage par priorités, sans
+  autre lecture préalable.
 - **Mourant** (bruits, déconnexions, SMART en échec, non détecté de façon stable) :
   préviens le technicien avant de continuer. Chaque heure de fonctionnement compte ;
-  un envoi en laboratoire peut être préférable.
+  un envoi en laboratoire peut être préférable. S'il continue : sauvetage par priorités.
+
+Annonce la méthode retenue avec sa raison.
 
 **Le PC lui-même.** `sensors` donne les températures (processeur, disques NVMe) ; s'il ne
 trouve aucune sonde, `sudo sensors-detect --auto` puis à nouveau `sensors`. Une mémoire
@@ -113,6 +121,36 @@ seulement. Ne clone pas sur un PC dont la mémoire est défaillante : préviens 
 technicien, la copie se fera sur un autre PC.
 
 ### 3. Cloner
+
+**Sauvetage par priorités** (disque dégradé ou mourant). Le technicien ne tape rien et ne
+choisit aucun mode : tu décides et tu enchaînes. Demande-lui en clair ce dont le client a
+besoin (tout son profil : documents, bureau, navigateurs, courrier, parties de jeux,
+réglages ; ses photos, vidéos et documents ; ou les deux). Cela donne `profile`, `media`,
+ou les deux à la suite. Toujours sur `image/image.img` et `image/image.map`, plans dans
+`image/plan/` :
+
+1. Structure : répète jusqu'au code 0 de `ctrlz plan` (10 = encore des zones à lire) :
+   ```
+   ctrlz plan metadata image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/metadata.domain /dev/sdX image/image.img image/image.map
+   ```
+2. Cible : `ctrlz plan profile …` (ou `media`), puis une passe `ddrescue -m` par fichier
+   présent, dans l'ordre 1, 2, 3 (< 1 Mo, 1–50 Mo, > 50 Mo ; une tranche absente est vide) :
+   ```
+   ctrlz plan profile image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/profile-1.domain /dev/sdX image/image.img image/image.map
+   ```
+3. Espace utilisé : `ctrlz plan used …`, puis une passe avec `image/plan/used.domain`.
+4. Le reste : les passes habituelles `-n`, puis `-r3` (ci-dessous), sur la même image et le
+   même mapfile.
+
+`ctrlz plan` affiche fichiers visés, tailles par tranche, enregistrements illisibles,
+fichiers incomplets et l'avertissement « MFT incomplète » : rapporte-les au technicien tels
+quels. Après chaque étape, donne le pourcentage lu (`ddrescuelog -t image/image.map`) ; si
+le disque se dégrade, demande s'il faut continuer. Si `ctrlz plan` rend 2 (pas de NTFS
+lisible) ou si le volume est BitLocker, fais le clonage habituel et dis pourquoi.
+
+**Clonage complet** (disque sain, ou cas ci-dessus) :
 
 ```
 sudo ddrescue -d -n  /dev/sdX image/image.img image/image.map   # passe rapide

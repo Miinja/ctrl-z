@@ -87,16 +87,24 @@ Have the technician confirm which disk is the source (serial number) and which d
 the destination. Check that the destination has more free space than the size of the
 source disk (`df -h "$RECOVERY_JOB_DIR"`). If not, stop.
 
+**Redirection.** At start-up the technician picked "Recover files" or "Diagnose Windows".
+If the description does not match (recovery chosen but only Windows is at fault, diagnosis
+chosen but it is about files), or the disk is much healthier or worse than described, say
+so with the reason and propose the right mode or method. Switch with their agreement and
+note it in `notes.md`.
+
 ### 2. Assess the disk
 
 Look at reallocated, pending and uncorrectable sectors, CRC errors, temperature. Classify
 the disk:
 
-- **Healthy**: normal cloning.
-- **Degraded** (pending sectors, read errors): clone immediately, with no other read first.
+- **Healthy**: full clone.
+- **Degraded** (pending sectors, read errors): priority rescue, with no other read first.
 - **Dying** (noises, disconnections, SMART failure, unstable detection): warn the
   technician before going on. Every hour of operation counts; sending it to a lab may be
-  the better choice.
+  the better choice. If they continue: priority rescue.
+
+State the method chosen and the reason.
 
 **The PC itself.** `sensors` shows the temperatures (CPU, NVMe disks); if it finds no
 sensor, run `sudo sensors-detect --auto`, then `sensors` again. Faulty memory corrupts
@@ -109,6 +117,34 @@ but of part of the memory only. Do not clone on a PC whose memory is faulty: war
 technician, the copy will be made on another PC.
 
 ### 3. Clone
+
+**Priority rescue** (degraded or dying disk). The technician types nothing and picks no
+mode: you decide and run the steps. Ask in plain words what the customer needs (their whole
+profile: documents, desktop, browsers, mail, game saves, settings; their photos, videos and
+documents; or both). That gives `profile`, `media`, or both one after the other. Always on
+`image/image.img` and `image/image.map`, plans in `image/plan/`:
+
+1. Structure: repeat until `ctrlz plan` returns 0 (10 = more areas to read):
+   ```
+   ctrlz plan metadata image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/metadata.domain /dev/sdX image/image.img image/image.map
+   ```
+2. Target: `ctrlz plan profile …` (or `media`), then one `ddrescue -m` pass per file that
+   exists, in order 1, 2, 3 (< 1 MB, 1–50 MB, > 50 MB; a missing band is empty):
+   ```
+   ctrlz plan profile image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/profile-1.domain /dev/sdX image/image.img image/image.map
+   ```
+3. Used space: `ctrlz plan used …`, then a pass with `image/plan/used.domain`.
+4. The rest: the usual `-n` then `-r3` passes (below), on the same image and mapfile.
+
+`ctrlz plan` prints targeted files, sizes per band, unreadable records, incomplete files
+and the "incomplete MFT" warning: relay them to the technician as they are. After each
+step, give the percentage read (`ddrescuelog -t image/image.map`); if the disk is getting
+worse, ask whether to continue. If `ctrlz plan` returns 2 (no readable NTFS) or the volume
+is BitLocker, do the usual clone and say why.
+
+**Full clone** (healthy disk, or the cases above):
 
 ```
 sudo ddrescue -d -n  /dev/sdX image/image.img image/image.map   # fast pass

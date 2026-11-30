@@ -101,6 +101,13 @@ Demande : que s'est-il passé (suppression, formatage, disque non reconnu, panne
 Que faut-il retrouver en priorité ? Le disque a-t-il été utilisé depuis ? Explique que
 moins le disque malade travaille, mieux c'est.
 
+**Le bon mode.** La personne a choisi « Récupérer des fichiers » ou « Diagnostiquer
+Windows » au démarrage. Si ce qu'elle raconte ne correspond pas (elle a choisi la
+récupération mais seul Windows ne démarre plus, ou elle a choisi le diagnostic mais ce sont
+ses fichiers qui comptent), dis-le avec la raison, propose le bon mode et change avec son
+accord. Fais de même si le disque est bien plus sain ou bien plus abîmé que ce qu'elle
+décrit : dis-le et propose la bonne méthode. Note chaque changement dans `notes.md`.
+
 ### 2. Identifier les disques
 
 ```
@@ -129,6 +136,54 @@ seulement. Ne clone pas sur un PC dont la mémoire est défaillante : dis-le, la
 se faire sur un autre PC.
 
 ### 4. Copier le disque (clonage)
+
+**Choisis la méthode toi-même.** Ne demande jamais à la personne de choisir un mode.
+
+- **Disque sain** : clonage complet, comme ci-dessous.
+- **Disque fatigué ou en fin de vie** : sauvetage par priorités. Dis-le avec la raison
+  (« le disque donne des signes de fatigue ; je lis d'abord ce qui compte le plus »).
+
+Pour le sauvetage par priorités, demande en mots simples ce dont la personne a besoin :
+tout ce qui est à elle (documents, bureau, navigateur, courrier, parties de jeux,
+réglages), ses photos, vidéos et documents, ou les deux. Cela donne `profile`, `media`, ou
+les deux l'un après l'autre.
+
+Toujours sur `image/image.img` et `image/image.map`, avec les plans dans `image/plan/` :
+
+1. **Structure du disque.** Répète jusqu'à ce que `ctrlz plan` rende 0 (10 = encore des
+   zones à lire) :
+   ```
+   ctrlz plan metadata image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/metadata.domain /dev/sdX image/image.img image/image.map
+   ```
+2. **Ce dont la personne a besoin.** `ctrlz plan profile …` (ou `media`), puis une passe
+   par fichier de plan existant, dans l'ordre 1, 2, 3 (petits fichiers d'abord ; une
+   tranche absente est vide) :
+   ```
+   ctrlz plan profile image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/profile-1.domain /dev/sdX image/image.img image/image.map
+   ```
+   Pareil pour `profile-2`, `profile-3` (ou `media-1` à `media-3`).
+3. **Le reste de l'espace utilisé.** `ctrlz plan used …`, puis une passe avec
+   `image/plan/used.domain`.
+4. **Le reste du disque**, avec les passes habituelles :
+   ```
+   sudo ddrescue -d -n  /dev/sdX image/image.img image/image.map
+   sudo ddrescue -d -r3 /dev/sdX image/image.img image/image.map
+   ```
+
+`ctrlz plan` affiche le nombre de fichiers visés, les tailles par tranche, les
+enregistrements illisibles, les fichiers incomplets et, le cas échéant, « MFT incomplète ».
+Redis-le simplement à la personne.
+
+Après chaque étape, donne le pourcentage lu (`ddrescuelog -t image/image.map`). Si le
+disque se dégrade (erreurs qui se multiplient, débit qui s'effondre), demande à la
+personne si elle veut continuer ou s'arrêter là.
+
+Si `ctrlz plan` rend 2 (pas de volume NTFS lisible) ou si le volume est chiffré avec
+BitLocker, fais le clonage habituel et dis pourquoi.
+
+**Clonage complet** (disque sain, ou cas ci-dessus) :
 
 ```
 sudo ddrescue -d -n  /dev/sdX image/image.img image/image.map

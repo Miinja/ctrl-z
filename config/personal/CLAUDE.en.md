@@ -98,6 +98,13 @@ Ask: what happened (deletion, formatting, disk not recognised, failure, drop)? W
 be found first? Has the disk been used since? Explain that the less the failing disk
 works, the better.
 
+**The right mode.** At start-up the person picked "Recover files" or "Diagnose Windows".
+If what they tell you does not match (they picked recovery but only Windows no longer
+starts, or they picked diagnosis but their files are what matters), say so with the
+reason, suggest the right mode and switch with their agreement. Do the same if the disk is
+much healthier or much worse than they describe: say so and suggest the right method. Write
+each change in `notes.md`.
+
 ### 2. Identify the disks
 
 ```
@@ -125,6 +132,50 @@ but of part of the memory only. Do not clone on a PC whose memory is faulty: say
 copy will have to be made on another PC.
 
 ### 4. Copy the disk (cloning)
+
+**Choose the method yourself.** Never ask the person to pick a mode.
+
+- **Healthy disk**: full clone, as below.
+- **Worn or end-of-life disk**: priority rescue. Say so with the reason ("the disk shows
+  signs of wear; I read what matters most first").
+
+For a priority rescue, ask in plain words what the person needs: everything that is
+theirs (documents, desktop, browser, mail, game saves, settings), their photos, videos and
+documents, or both. That gives `profile`, `media`, or both one after the other.
+
+Always on `image/image.img` and `image/image.map`, with the plans in `image/plan/`:
+
+1. **Disk structure.** Repeat until `ctrlz plan` returns 0 (10 = more areas to read):
+   ```
+   ctrlz plan metadata image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/metadata.domain /dev/sdX image/image.img image/image.map
+   ```
+2. **What the person needs.** `ctrlz plan profile …` (or `media`), then one pass per plan
+   file that exists, in order 1, 2, 3 (small files first; a missing band is empty):
+   ```
+   ctrlz plan profile image/image.img image/image.map image/plan
+   sudo ddrescue -d -n -m image/plan/profile-1.domain /dev/sdX image/image.img image/image.map
+   ```
+   Same for `profile-2`, `profile-3` (or `media-1` to `media-3`).
+3. **The rest of the used space.** `ctrlz plan used …`, then a pass with
+   `image/plan/used.domain`.
+4. **The rest of the disk**, with the usual passes:
+   ```
+   sudo ddrescue -d -n  /dev/sdX image/image.img image/image.map
+   sudo ddrescue -d -r3 /dev/sdX image/image.img image/image.map
+   ```
+
+`ctrlz plan` prints the number of targeted files, sizes per band, unreadable records,
+incomplete files and, if needed, "incomplete MFT". Relay this plainly to the person.
+
+After each step, give the percentage read (`ddrescuelog -t image/image.map`). If the disk
+is getting worse (errors piling up, rate collapsing), ask the person whether to continue
+or stop there.
+
+If `ctrlz plan` returns 2 (no readable NTFS volume) or the volume is BitLocker-encrypted,
+do the usual clone and say why.
+
+**Full clone** (healthy disk, or the cases above):
 
 ```
 sudo ddrescue -d -n  /dev/sdX image/image.img image/image.map
