@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BENCH = json.loads((ROOT / 'bench/workspace/.claude/settings.json').read_text(encoding='utf-8'))
 KEY = json.loads((ROOT / 'config/personal/settings.json').read_text(encoding='utf-8'))
-W = 'MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- '
+W = 'MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e '
 PS = 'powershell -NoProfile -ExecutionPolicy Bypass -File "$USERPROFILE\\Ctrl-Z\\ctrlz.ps1" '
 
 
@@ -64,7 +64,8 @@ SAMPLES = {
         W + 'jpeginfo -c a.jpg', W + 'pdfinfo a.pdf', W + '7z t a.zip',
         W + 'rifiuti-vista /mnt/x/S-1-5-21', W + 'vshadowinfo /dev/sdb2',
         W + 'hashdeep -c sha256 -r -l recovered', W + 'ctrlz plan image/image.img',
-        W + 'ddrescuelog -t image/image.map', W + 'dmesg', 'tail -n 30',
+        W + 'ddrescuelog -t image/image.map', W + 'dmesg', W + 'lsblk', 'tail -n 30',
+        W + "find /mnt/x -name '$Recycle.Bin'",
     ],
     'ask': [
         W + 'ddrescue -d -n /dev/sdb image/image.img image/image.map',
@@ -77,13 +78,23 @@ SAMPLES = {
         'winget install --exact dorssel.usbipd-win', 'wsl --install --no-distribution',
         W + 'umount /mnt/ctrlz/vss', W + 'find /mnt/x -exec cat {} +',
         "wsl -d CtrlZ -u root -- bash -s <<'EOF'\ncd /mnt/ctrlz/dest/Ctrl-Z/job\nmount -o ro /dev/loop0p2 /mnt/x\nEOF",
+        "wsl -d CtrlZ -u root -- bash -s <<'EOF'\nls '/mnt/x/$Recycle.Bin'\nEOF",
+        "MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- lsblk '$(sfdisk --delete /dev/sdb)'",
+        "MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- lsblk /dev/sdb",
+        W + 'smartctl -t long /dev/sdb', W + 'smartctl --test=short /dev/sdb',
+        W + 'smartctl -s off /dev/sdb', W + 'smartctl --set=standby,now /dev/sdb',
+        W + 'find /mnt/x -fprint /mnt/x/a', W + 'find /mnt/x -fls /dev/sdb',
+        W + 'sfdisk -d /dev/sdb', W + 'fdisk -l image/image.img', W + 'parted /dev/sdb print',
+        W + 'cp a /dev/sdb', W + 'mv a b', W + 'truncate -s 0 /dev/sdb', W + 'tee /dev/sdb',
     ],
+    'prompt': [W + 'filefrag a', W + 'findfs LABEL=x', 'MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e bash -c id'],
     'deny': [
         W + 'mkfs.ntfs /dev/sdb1', 'sudo mkfs.ext4 /dev/sdb1', W + 'wipefs -a /dev/sdb',
         W + 'shred /dev/sdb', W + 'blkdiscard /dev/sdb', W + 'dd if=x of=/dev/sdb bs=1M',
         W + 'sgdisk --zap-all /dev/sdb', W + 'hdparm --security-erase x /dev/sdb',
         W + 'nvme format /dev/nvme0', W + 'cryptsetup luksFormat /dev/sdb2',
-        W + 'blockdev --setrw /dev/sdb', W + 'rm -rf /mnt/ctrlz', W + 'chntpw -i SAM',
+        W + 'blockdev --setrw /dev/sdb',
+        "MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- lsblk '$(mkfs.ext4 /dev/sdb)'", W + 'rm -rf /mnt/ctrlz', W + 'chntpw -i SAM',
         W + 'hivexregedit --merge SYSTEM x.reg', W + 'hivexsh -w SAM',
         "wsl -d CtrlZ -u root -- env RECOVERY_LANG=fr /opt/ctrl-z/repo/scripts/bitlocker-open.sh sdb3",
         'usbipd bind --force --busid 2-3', 'mountvol /N', 'mountvol E: /D',

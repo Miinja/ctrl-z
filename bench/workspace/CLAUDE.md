@@ -7,13 +7,16 @@ recovery on a customer's disk). Run `/ctrlz` and follow the procedure it has you
 Règles de ce poste, valables même hors de `/ctrlz` / Rules of this PC, even outside
 `/ctrlz`:
 
-- Ton outil Bash est Git Bash. Écris `$USERPROFILE`, jamais `%USERPROFILE%`. Chaque appel
-  à `wsl` commence par `MSYS_NO_PATHCONV=1` (sinon `/dev/sdb` arrive déformé), ou passe
-  les commandes par l'entrée standard : `wsl -d CtrlZ -u root -- bash -s <<'EOF'` …
-  `EOF`. / Your Bash tool is Git Bash. Write `$USERPROFILE`, never `%USERPROFILE%`. Every
-  `wsl` call starts with `MSYS_NO_PATHCONV=1` (otherwise `/dev/sdb` arrives mangled), or
-  passes the commands on standard input: `wsl -d CtrlZ -u root -- bash -s <<'EOF'` …
-  `EOF`.
+- Ton outil Bash est Git Bash. Écris `$USERPROFILE`, jamais `%USERPROFILE%`. Un seul
+  outil Linux : `MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e <outil> …` (sans shell ; sans
+  `MSYS_NO_PATHCONV=1`, `/dev/sdb` arrive déformé). Tout le reste (tube, redirection,
+  `cd`) par l'entrée standard : `wsl -d CtrlZ -u root -- bash -s <<'EOF'` … `EOF`. Jamais
+  `wsl … -- <commande>` autrement. / Your Bash tool is Git Bash. Write `$USERPROFILE`,
+  never `%USERPROFILE%`. A single Linux tool: `MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e
+  <tool> …` (no shell; without `MSYS_NO_PATHCONV=1`, `/dev/sdb` arrives mangled).
+  Everything else (pipe, redirection, `cd`) on standard input:
+  `wsl -d CtrlZ -u root -- bash -s <<'EOF'` … `EOF`. Never `wsl … -- <command>`
+  otherwise.
 - N'utilise que l'outil Bash : les garde-fous (`.claude/settings.json`) et le journal des
   commandes ne suivent que lui. / Use only the Bash tool: the guard-rails
   (`.claude/settings.json`) and the command log follow only that one.

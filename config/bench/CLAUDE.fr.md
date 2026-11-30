@@ -30,14 +30,19 @@ lui donnes prêtes à copier, avec ce qu'elles font.
   `C:/Program Files/Git/dev/sdb` pour `wsl.exe`). N'utilise que l'outil Bash (pas
   l'outil PowerShell) : les garde-fous et le journal du dossier ne suivent que lui.
 - **Côté Linux**, tout le travail sur les disques se fait dans la distribution WSL
-  `CtrlZ`, en root. **Chaque appel à `wsl` commence par `MSYS_NO_PATHCONV=1`**, qui
-  coupe cette réécriture :
-  ```
-  MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
-  ```
-  Avec un tube, une redirection, un `cd`, un `$` littéral (`$Recycle.Bin`, `$Rxxxx`,
-  `$((…))`) ou d'autres caractères spéciaux (`\`, `` ` ``, guillemets imbriqués), passe
-  la commande par l'entrée standard (Git Bash ne réécrit pas ce qu'il y envoie) :
+  `CtrlZ`, en root, de deux façons seulement :
+  - **un seul outil, sans tube ni redirection** : `MSYS_NO_PATHCONV=1` (qui coupe cette
+    réécriture), puis `wsl -d CtrlZ -u root -e` (`-e` : l'outil est lancé sans shell, ses
+    arguments lui arrivent tels que Git Bash les passe ; mets entre guillemets simples un
+    argument qui contient `$`) :
+    ```
+    MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
+    ```
+    N'utilise jamais `wsl … -- <commande>` (sauf `-- bash -s` ci-dessous) : le shell de
+    `CtrlZ` relirait les arguments.
+  - **tout le reste** (tube, redirection, `cd`, `$((…))`, plusieurs
+    commandes) : par l'entrée standard (Git Bash ne réécrit pas ce qu'il y
+    envoie ; la personne confirme chacune de ces commandes) :
   ```
   wsl -d CtrlZ -u root -- bash -s <<'EOF'
   cd <dossier>

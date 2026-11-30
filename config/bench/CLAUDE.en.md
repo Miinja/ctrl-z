@@ -29,13 +29,19 @@ administrator and the BitLocker window: you give them ready to copy, with what t
   `C:/Program Files/Git/dev/sdb` for `wsl.exe`). Use only the Bash tool (not the
   PowerShell tool): the folder's guard-rails and log follow only that one.
 - **Linux side**, all the disk work happens in the `CtrlZ` WSL distribution, as root.
-  **Every `wsl` call starts with `MSYS_NO_PATHCONV=1`**, which turns that rewriting off:
-  ```
-  MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
-  ```
-  With a pipe, a redirection, a `cd`, a literal `$` (`$Recycle.Bin`, `$Rxxxx`, `$((…))`)
-  or other special characters (`\`, `` ` ``, nested quotes), pass the command on
-  standard input (Git Bash does not rewrite what it sends there):
+  Two ways only:
+  - **a single tool, no pipe or redirection**: `MSYS_NO_PATHCONV=1` (which turns that
+    rewriting off), then `wsl -d CtrlZ -u root -e` (`-e`: the tool starts without a
+    shell, its arguments reach it as Git Bash passes them; put an argument holding `$`
+    in single quotes):
+    ```
+    MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
+    ```
+    Never use `wsl … -- <command>` (except `-- bash -s` below): the `CtrlZ` shell
+    would re-read the arguments.
+  - **everything else** (pipe, redirection, `cd`, `$((…))`, several commands): on
+    standard input (Git Bash does not rewrite what it sends there; the person confirms
+    each of these commands):
   ```
   wsl -d CtrlZ -u root -- bash -s <<'EOF'
   cd <folder>

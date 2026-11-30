@@ -8,9 +8,11 @@ description: Récupération de données à l'atelier et diagnostic Windows sur l
 1. **Language**: read `%USERPROFILE%\Ctrl-Z\lang.txt` (`fr` or `en`; missing → the language the person writes in).
    Speak that language from now on.
 2. **Shell rules** (your Bash tool is Git Bash): write `$USERPROFILE`, never
-   `%USERPROFILE%`, in commands; start every `wsl` call with `MSYS_NO_PATHCONV=1`
-   (`MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- …`), or pass the commands on standard
-   input (`wsl -d CtrlZ -u root -- bash -s <<'EOF'` … `EOF`). Use only the Bash tool.
+   `%USERPROFILE%`, in commands. A single Linux tool runs as
+   `MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e <tool> …` (no shell); anything else
+   (pipes, redirections, `cd`, several commands) goes on standard input:
+   `wsl -d CtrlZ -u root -- bash -s <<'EOF'` … `EOF`. Never `wsl … -- <command>`
+   otherwise. Use only the Bash tool.
 3. **Checks**: run
    `powershell -NoProfile -ExecutionPolicy Bypass -File "$USERPROFILE\Ctrl-Z\ctrlz.ps1" check`.
    It is the procedure's step 1 check: read every field as the procedure says. Anything
