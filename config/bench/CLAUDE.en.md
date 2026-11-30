@@ -26,7 +26,17 @@ administrator and the BitLocker window: you give them ready to copy, with what t
 - **Linux side**, all the disk work happens in the `CtrlZ` WSL distribution, as root:
   `wsl -d CtrlZ -u root -- <command>`. With a pipe, a redirection or a `cd`, wrap it:
   `wsl -d CtrlZ -u root -- bash -c '<command>'` (mind the quotes: the Windows shell reads
-  them first). The Linux commands in this procedure are written as they run inside
+  them first). **A command holding a literal `$`** (`$Recycle.Bin`, `$Rxxxx`, `$((…))`)
+  or other special characters (`\`, `` ` ``, nested quotes) would be mangled on the way:
+  always pass it on standard input,
+  ```
+  wsl -d CtrlZ -u root -- bash -s <<'EOF'
+  cd <folder>
+  <command>
+  EOF
+  ```
+  (the single quotes around `EOF` prevent any substitution before `CtrlZ`). The Linux
+  commands in this procedure are written as they run inside
   `CtrlZ`. Tools: `ddrescue`, `smartctl`, The Sleuth Kit (`fls`, `mactime`, `icat`…),
   `ntfs-3g`, `testdisk`/`photorec`, `rifiuti-vista`, `vshadowinfo`/`vshadowmount`,
   `file`, `jpeginfo`, `pdfinfo`, `7z`, `hashdeep`, `clamscan`, `rsync`, and `ctrlz plan`.
@@ -101,6 +111,11 @@ At every `/ctrlz`, run `check` and read each field:
   the customer's disk as soon as it is plugged in. Give the command to run in an
   administrator PowerShell: `mountvol /N`. Never run it yourself. Once done, run `check`
   again. No disk is plugged in before that.
+- Once and for all (together with `mountvol /N`, or if `notes.md` from an earlier
+  session does not say it was done), also give `mountvol /R`, to run as administrator:
+  it clears the drive letters Windows remembers for disks it has seen before, so that a
+  customer's disk that has already been through this PC is not mounted when plugged in.
+  Never run it yourself.
 - `wsl` false: run `wsl --status` and read the answer.
   - WSL missing: with the person's agreement, give `wsl --install --no-distribution` to
     run as administrator, then restart the PC and run `/ctrlz` again.
@@ -348,6 +363,7 @@ Always on `image/image.img` and `image/image.map`, with the plans in `image/plan
    ```
    ctrlz plan used image/image.img image/image.map image/plan
    ddrescue -d -n --min-read-rate=1MiB -m image/plan/used.domain /dev/sdX image/image.img image/image.map
+   ddrescue -d -n -m image/plan/used.domain /dev/sdX image/image.img image/image.map
    ```
 4. **The rest of the disk** (free space included, where deleted files are), if the disk
    holds:
@@ -421,9 +437,12 @@ Then, on the image only, from cleanest to most brutal:
 5. **Signature-based recovery** (`photorec`) as a last resort, on the whole partition
    this time (`wholespace`):
    ```
-   photorec /log /d recovered/photorec/ /cmd image/image.img <no.>,wholespace,search
+   mkdir -p recovered/photorec
+   photorec /log /d recovered/photorec/recup_dir /cmd image/image.img <no.>,wholespace,search
    ```
-   Warn: files come back without their name or folder, and will need sorting.
+   The partition number is PhotoRec's own (its own list, `photorec /list
+   image/image.img`), not the `mmls` slot. Warn: files come back without their name or
+   folder, and will need sorting.
 
 ### Targeted search
 
@@ -451,7 +470,7 @@ image/image.img`, partition start given by `mmls`). Results go to `<folder>/sear
 - **By a word inside**, only for words the customer gives (a client's name, a case
   number):
   ```
-  grep -abo -i -F -e 'word1' -e 'word2' image/image.img > search/words.txt
+  tr '\0' '\n' < image/image.img | LC_ALL=C grep -abo -i -F -e 'word1' -e 'word2' > search/words.txt
   ```
   (healthy disk: `/dev/sdX2` instead of the image, and start = 0). Each line gives the
   word's position. To find the file: block size from
@@ -461,7 +480,9 @@ image/image.img`, partition start given by `mmls`). Results go to `<folder>/sear
   `ffind -o <start> image/image.img <number>` (its path). Never read the text around the
   word: only say which file holds it (rule 5). Limits, to be stated: the word is not seen
   inside compressed files (docx, xlsx, pptx, zip, most PDFs), nor in text saved as
-  UTF-16; and reading the whole image takes time.
+  UTF-16, or as cp1252 once it has an accent; `-i` ignores case only for unaccented
+  letters; and reading the whole image takes time. (`tr` cuts the image into short
+  lines, without changing the positions.)
 
 Copy what is found to `recovered/` if it is not there yet (`icat` for a deleted file, see
 below), and write in `notes.md` what was found and what was not.
@@ -479,16 +500,26 @@ then cover the free space (step 4 of method 2): if it does not, say that deleted
 the unread areas are lost to this search. Everything below writes to
 `recovered/deleted/`.
 
-1. **Recycle bin.** `rifiuti-vista '<mount>/$Recycle.Bin/<SID>'` lists, for each user,
-   the original name and location of the files thrown away, and the date. Each `$Ixxxx`
-   entry describes the `$Rxxxx` file next to it: copy the ones the customer wants, under
-   their original name.
-2. **Previous versions** (Windows shadow copies, NTFS):
+1. **Recycle bin.** The names start with `$`: on standard input.
    ```
-   vshadowinfo /dev/sdX2                       (image: vshadowinfo -o $((<start> * 512)) image/image.img)
+   wsl -d CtrlZ -u root -- bash -s <<'EOF'
+   ls '<mount>/$Recycle.Bin'
+   rifiuti-vista '<mount>/$Recycle.Bin/<SID>'
+   EOF
+   ```
+   lists, for each user (one `S-1-5-21-…` folder per user), the original name and
+   location of the files thrown away, and the date. Each `$Ixxxx` entry describes the
+   `$Rxxxx` file next to it: copy the ones the customer wants, under their original name
+   (`cp '<mount>/$Recycle.Bin/<SID>/$Rxxxx.jpg' 'recovered/deleted/recycle-bin/<name>'`,
+   the same way).
+2. **Previous versions** (Windows shadow copies, NTFS), on standard input too:
+   ```
+   vshadowinfo /dev/sdX2
    mkdir -p /mnt/ctrlz/vss && vshadowmount /dev/sdX2 /mnt/ctrlz/vss
    mkdir -p /mnt/ctrlz/vss1 && ntfs-3g -o ro,noexec,nosuid,nodev /mnt/ctrlz/vss/vss1 /mnt/ctrlz/vss1
    ```
+   On the image: `vshadowinfo -o $((<start> * 512)) image/image.img` and
+   `vshadowmount -o $((<start> * 512)) image/image.img /mnt/ctrlz/vss`.
    Give the date of each snapshot. To see what a snapshot has that the copy does not:
    `rsync -rtn --ignore-existing --out-format=%n /mnt/ctrlz/vss1/Users/<name>/ recovered/…/Users/<name>/`.
    Copy what the customer wants to `recovered/deleted/snapshot-<date>/`, then unmount
@@ -500,16 +531,19 @@ the unread areas are lost to this search. Everything below writes to
    icat /dev/sdX2 <inode> > 'recovered/deleted/<name>'
    ```
    On the image: `-o <start>` and `image/image.img` instead of `/dev/sdX2`. On NTFS,
-   `ntfsundelete /dev/sdX2 --scan` lists them too, then
+   `ntfsundelete /dev/sdX2 --scan` lists them too (on the image it has no offset option:
+   use the loop's partition, `/dev/loopNp2`), then
    `ntfsundelete /dev/sdX2 --undelete --truncate --match '*' --destination recovered/deleted/ntfsundelete/`
    restores them with their names (without `--truncate` they look corrupted).
 4. **Last resort: PhotoRec on the free space only** (`freespace`), so that existing files
    do not come out twice:
    ```
-   photorec /log /d recovered/deleted/photorec/ /cmd /dev/sdX <partition no.>,freespace,search
+   mkdir -p recovered/deleted/photorec
+   photorec /log /d recovered/deleted/photorec/recup_dir /cmd /dev/sdX <partition no.>,freespace,search
    ```
-   (on the image: `image/image.img` instead of `/dev/sdX`). Warn: no names nor folders, to
-   be sorted; it is long.
+   (on the image: `image/image.img` instead of `/dev/sdX`). The partition number is
+   PhotoRec's own (`photorec /list /dev/sdX`), not the `mmls` slot. Warn: no names nor
+   folders, to be sorted; it is long.
 
 SSD: after TRIM, deleted files are usually gone for good; say so before starting.
 
@@ -526,7 +560,9 @@ wsl -d CtrlZ -u root -- env RECOVERY_LANG=en /opt/ctrl-z/repo/scripts/bitlocker-
 ```
 
 then type the key (48 digits, with or without dashes) and Enter. Nothing is shown when it
-works. Check that `/dev/mapper/ctrlz-bl-sdX3` exists: it is the opened volume, read-only,
+works. You cannot see that window: when the person says it is done, check that
+`/dev/mapper/ctrlz-bl-sdX3` exists. If it is missing, ask what was shown (without the
+key) and offer to try again. It is the opened volume, read-only,
 which you use instead of the partition (mount, `rsync`, Sleuth Kit). Exit code 2: not a
 BitLocker partition. On an image, the partition is `loopNp3`. No key: see "When to stop".
 
@@ -542,11 +578,12 @@ BitLocker partition. On an image, the partition is `loopNp3`. No key: see "When 
   command (too many quotes for `bash -c '…'`: pass it on standard input,
   `wsl -d CtrlZ -u root -- bash -s <<'EOF'`, `cd <folder>`, the command, `EOF`):
   ```
-  find recovered -type f ! -name quality.tsv -print0 | while IFS= read -r -d '' f; do t=$(file -b --mime-type "$f"); s=unknown; if [ ! -s "$f" ] || [ -z "$(tr -d '\0' < "$f" | head -c 1)" ]; then s=damaged; else case "${f,,}" in *.jpg|*.jpeg) jpeginfo -c "$f" | grep -q '\[OK\]' && s=intact || s=damaged ;; *.pdf) [ -z "$(pdfinfo "$f" 2>&1 >/dev/null)" ] && s=intact || s=damaged ;; *.docx|*.xlsx|*.pptx|*.odt|*.ods|*.odp|*.zip|*.7z) 7z t "$f" >/dev/null 2>&1 && s=intact || s=damaged ;; esac; fi; printf '%s\t%s\t%s\n' "$f" "$t" "$s"; done > recovered/quality.tsv
+  z=$(command -v 7z || command -v 7zz); find recovered -type f ! -name quality.tsv -print0 | while IFS= read -r -d '' f; do t=$(file -b --mime-type "$f"); s=unknown; if [ ! -s "$f" ] || [ "$(tr -d '\0' < "$f" | head -c 1 | wc -c)" -eq 0 ]; then s=damaged; else case "${f,,}" in *.jpg|*.jpeg) jpeginfo -c "$f" | grep -q '\[OK\]' && s=intact || s=damaged ;; *.pdf) [ -z "$(pdfinfo "$f" 2>&1 >/dev/null)" ] && s=intact || s=damaged ;; *.docx|*.xlsx|*.pptx|*.odt|*.ods|*.odp|*.zip|*.7z) "$z" t "$f" >/dev/null 2>&1 && s=intact || s=damaged ;; esac; fi; printf '%s\t%s\t%s\n' "$f" "$t" "$s"; done > recovered/quality.tsv
   ```
   `recovered/quality.tsv`: path, type, status (`intact`: opens; `damaged`: empty, filled
   with zeros, or rejected by `jpeginfo`, `pdfinfo` or `7z`; `unknown`: type that cannot
-  be checked, videos for example). Also count as `damaged` the files `ctrlz plan` marked
+  be checked, videos for example). A password-protected PDF or document comes out
+  `damaged`: if it is encrypted, count it as `unknown`. Also count as `damaged` the files `ctrlz plan` marked
   `incomplete` (`image/plan/*-files.tsv`). Give the count per status, and first the
   status of the files the customer was waiting for. A damaged file may exist elsewhere
   in better shape: a shadow copy, the recycle bin, another copy found by `photorec`;

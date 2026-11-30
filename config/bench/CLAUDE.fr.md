@@ -27,7 +27,18 @@ lui donnes prêtes à copier, avec ce qu'elles font.
 - **Côté Linux**, tout le travail sur les disques se fait dans la distribution WSL
   `CtrlZ`, en root : `wsl -d CtrlZ -u root -- <commande>`. Avec un tube, une redirection
   ou un `cd`, enveloppe-la : `wsl -d CtrlZ -u root -- bash -c '<commande>'` (attention aux
-  guillemets : le shell Windows les lit d'abord). Les commandes Linux de cette procédure
+  guillemets : le shell Windows les lit d'abord). **Une commande qui contient un `$`
+  littéral** (`$Recycle.Bin`, `$Rxxxx`, `$((…))`) ou d'autres caractères spéciaux
+  (`\`, `` ` ``, guillemets imbriqués) serait déformée en route : passe-la toujours par
+  l'entrée standard,
+  ```
+  wsl -d CtrlZ -u root -- bash -s <<'EOF'
+  cd <dossier>
+  <commande>
+  EOF
+  ```
+  (les guillemets simples autour de `EOF` empêchent toute substitution avant
+  `CtrlZ`). Les commandes Linux de cette procédure
   sont écrites telles qu'elles tournent dans `CtrlZ`. Outils : `ddrescue`, `smartctl`,
   The Sleuth Kit (`fls`, `mactime`, `icat`…), `ntfs-3g`, `testdisk`/`photorec`,
   `rifiuti-vista`, `vshadowinfo`/`vshadowmount`, `file`, `jpeginfo`, `pdfinfo`, `7z`,
@@ -108,6 +119,11 @@ technique. Annonce-la avec sa raison.
   Windows pourrait écrire sur le disque du client dès son branchement. Donne la commande
   à lancer dans un PowerShell administrateur : `mountvol /N`. Ne la lance jamais
   toi-même. Une fois faite, relance `check`. Aucun disque ne se branche avant.
+- Une fois pour toutes (en même temps que `mountvol /N`, ou si `notes.md` d'une séance
+  précédente ne dit pas que c'est fait), donne aussi `mountvol /R`, à lancer en
+  administrateur : il efface les lettres que Windows garde en mémoire pour les disques
+  déjà vus, pour qu'un disque de client déjà passé par ce PC ne soit pas monté à son
+  branchement. Ne la lance jamais toi-même.
 - `wsl` faux : lance `wsl --status` et lis la réponse.
   - WSL absent : avec l'accord de la personne, donne `wsl --install --no-distribution` à
     lancer en administrateur, puis redémarrer le PC et relancer `/ctrlz`.
@@ -373,6 +389,7 @@ depuis `<dossier>` (`bash -c 'cd <dossier> && …'`) :
    ```
    ctrlz plan used image/image.img image/image.map image/plan
    ddrescue -d -n --min-read-rate=1MiB -m image/plan/used.domain /dev/sdX image/image.img image/image.map
+   ddrescue -d -n -m image/plan/used.domain /dev/sdX image/image.img image/image.map
    ```
 4. **Le reste du disque** (dont l'espace libre, où sont les fichiers supprimés), si le
    disque tient :
@@ -448,9 +465,12 @@ Puis, sur l'image seulement, du plus propre au plus brutal :
 5. **Récupération par signatures** (`photorec`) en dernier recours, sur toute la
    partition cette fois (`wholespace`) :
    ```
-   photorec /log /d recovered/photorec/ /cmd image/image.img <n°>,wholespace,search
+   mkdir -p recovered/photorec
+   photorec /log /d recovered/photorec/recup_dir /cmd image/image.img <n°>,wholespace,search
    ```
-   Préviens : les fichiers reviennent sans leur nom ni leur dossier, il faudra les trier.
+   Le numéro de partition est celui de PhotoRec (sa propre liste, `photorec /list
+   image/image.img`), pas la ligne de `mmls`. Préviens : les fichiers reviennent sans
+   leur nom ni leur dossier, il faudra les trier.
 
 ### Recherche ciblée
 
@@ -477,7 +497,7 @@ de la partition donné par `mmls`). Résultats dans `<dossier>/search/` (`mkdir 
 - **Par mot contenu**, seulement pour les mots que le client donne (un nom de client, un
   numéro de dossier) :
   ```
-  grep -abo -i -F -e 'mot1' -e 'mot2' image/image.img > search/mots.txt
+  tr '\0' '\n' < image/image.img | LC_ALL=C grep -abo -i -F -e 'mot1' -e 'mot2' > search/mots.txt
   ```
   (disque sain : `/dev/sdX2` à la place de l'image, et début = 0). Chaque ligne donne la
   position du mot. Pour trouver le fichier : taille de bloc par
@@ -487,7 +507,9 @@ de la partition donné par `mmls`). Résultats dans `<dossier>/search/` (`mkdir 
   `ffind -o <début> image/image.img <numéro>` (son chemin). Ne lis jamais le texte autour
   du mot : dis seulement quel fichier le contient (règle 5). Limites, à dire : le mot
   n'est pas vu dans les fichiers compressés (docx, xlsx, pptx, zip, la plupart des PDF),
-  ni dans un texte enregistré en UTF-16 ; et la lecture de toute l'image prend du temps.
+  ni dans un texte enregistré en UTF-16 ou en cp1252 dès qu'il a un accent ; `-i`
+  n'ignore la casse que des lettres sans accent ; et la lecture de toute l'image prend du
+  temps. (`tr` coupe l'image en lignes courtes, sans changer les positions.)
 
 Copie ce qui est trouvé vers `recovered/` s'il n'y est pas déjà (`icat` pour un fichier
 supprimé, voir ci-dessous), et note dans `notes.md` ce qui a été trouvé et ce qui ne l'a
@@ -506,16 +528,27 @@ doit alors couvrir l'espace libre (étape 4 de la méthode 2) : si ce n'est pas 
 que les fichiers supprimés dans les zones non lues sont perdus pour cette recherche.
 Toute la suite écrit dans `recovered/supprimes/`.
 
-1. **Corbeille.** `rifiuti-vista '<montage>/$Recycle.Bin/<SID>'` liste, pour chaque
-   utilisateur, le nom et l'emplacement d'origine des fichiers jetés, et la date. Chaque
-   entrée `$Ixxxx` décrit le fichier `$Rxxxx` à côté : copie ceux que le client veut,
-   sous leur nom d'origine.
-2. **Versions précédentes** (clichés instantanés de Windows, NTFS) :
+1. **Corbeille.** Les noms commencent par `$` : par l'entrée standard.
    ```
-   vshadowinfo /dev/sdX2                       (image : vshadowinfo -o $((<début> * 512)) image/image.img)
+   wsl -d CtrlZ -u root -- bash -s <<'EOF'
+   ls '<montage>/$Recycle.Bin'
+   rifiuti-vista '<montage>/$Recycle.Bin/<SID>'
+   EOF
+   ```
+   liste, pour chaque utilisateur (un dossier `S-1-5-21-…` par utilisateur), le nom et
+   l'emplacement d'origine des fichiers jetés, et la date. Chaque entrée `$Ixxxx` décrit
+   le fichier `$Rxxxx` à côté : copie ceux que le client veut, sous leur nom d'origine
+   (`cp '<montage>/$Recycle.Bin/<SID>/$Rxxxx.jpg' 'recovered/supprimes/corbeille/<nom>'`,
+   de la même façon).
+2. **Versions précédentes** (clichés instantanés de Windows, NTFS), par l'entrée
+   standard aussi :
+   ```
+   vshadowinfo /dev/sdX2
    mkdir -p /mnt/ctrlz/vss && vshadowmount /dev/sdX2 /mnt/ctrlz/vss
    mkdir -p /mnt/ctrlz/vss1 && ntfs-3g -o ro,noexec,nosuid,nodev /mnt/ctrlz/vss/vss1 /mnt/ctrlz/vss1
    ```
+   Sur l'image : `vshadowinfo -o $((<début> * 512)) image/image.img` et
+   `vshadowmount -o $((<début> * 512)) image/image.img /mnt/ctrlz/vss`.
    Donne la date de chaque cliché. Pour voir ce qu'un cliché a de plus que la copie :
    `rsync -rtn --ignore-existing --out-format=%n /mnt/ctrlz/vss1/Users/<nom>/ recovered/…/Users/<nom>/`.
    Copie ce que le client veut vers `recovered/supprimes/cliche-<date>/`, puis démonte
@@ -527,16 +560,19 @@ Toute la suite écrit dans `recovered/supprimes/`.
    icat /dev/sdX2 <inode> > 'recovered/supprimes/<nom>'
    ```
    Sur l'image : `-o <début>` et `image/image.img` à la place de `/dev/sdX2`. Sur NTFS,
-   `ntfsundelete /dev/sdX2 --scan` les liste aussi, puis
+   `ntfsundelete /dev/sdX2 --scan` les liste aussi (sur l'image, il n'a pas d'option de
+   décalage : utilise la partition de la boucle, `/dev/loopNp2`), puis
    `ntfsundelete /dev/sdX2 --undelete --truncate --match '*' --destination recovered/supprimes/ntfsundelete/`
    les restitue avec leur nom (sans `--truncate`, ils paraissent corrompus).
 4. **Dernier recours : PhotoRec sur l'espace libre seulement** (`freespace`), pour ne pas
    ressortir en double les fichiers existants :
    ```
-   photorec /log /d recovered/supprimes/photorec/ /cmd /dev/sdX <n° de partition>,freespace,search
+   mkdir -p recovered/supprimes/photorec
+   photorec /log /d recovered/supprimes/photorec/recup_dir /cmd /dev/sdX <n° de partition>,freespace,search
    ```
-   (sur l'image : `image/image.img` à la place de `/dev/sdX`). Préviens : sans noms ni
-   dossiers, à trier ; c'est long.
+   (sur l'image : `image/image.img` à la place de `/dev/sdX`). Le numéro de partition est
+   celui de PhotoRec (`photorec /list /dev/sdX`), pas la ligne de `mmls`. Préviens : sans
+   noms ni dossiers, à trier ; c'est long.
 
 SSD : après TRIM, les fichiers supprimés sont en général effacés pour de bon ; dis-le
 avant de commencer.
@@ -554,7 +590,9 @@ wsl -d CtrlZ -u root -- env RECOVERY_LANG=fr /opt/ctrl-z/repo/scripts/bitlocker-
 ```
 
 puis de taper la clé (48 chiffres, avec ou sans tirets) et Entrée. Rien ne s'affiche
-quand ça marche. Vérifie que `/dev/mapper/ctrlz-bl-sdX3` existe : c'est le volume ouvert,
+quand ça marche. Tu ne vois pas cette fenêtre : quand la personne dit que c'est fait,
+vérifie que `/dev/mapper/ctrlz-bl-sdX3` existe. S'il manque, demande ce qui s'est affiché
+(sans la clé) et propose de recommencer. C'est le volume ouvert,
 en lecture seule, que tu utilises à la place de la partition (montage, `rsync`, Sleuth
 Kit). Code de sortie 2 : ce n'est pas une partition BitLocker. Sur une image, la
 partition est `loopNp3`. Sans clé : voir « Quand s'arrêter ».
@@ -572,11 +610,12 @@ partition est `loopNp3`. Sans clé : voir « Quand s'arrêter ».
   l'entrée standard, `wsl -d CtrlZ -u root -- bash -s <<'EOF'`, `cd <dossier>`, la
   commande, `EOF`) :
   ```
-  find recovered -type f ! -name quality.tsv -print0 | while IFS= read -r -d '' f; do t=$(file -b --mime-type "$f"); s=unknown; if [ ! -s "$f" ] || [ -z "$(tr -d '\0' < "$f" | head -c 1)" ]; then s=damaged; else case "${f,,}" in *.jpg|*.jpeg) jpeginfo -c "$f" | grep -q '\[OK\]' && s=intact || s=damaged ;; *.pdf) [ -z "$(pdfinfo "$f" 2>&1 >/dev/null)" ] && s=intact || s=damaged ;; *.docx|*.xlsx|*.pptx|*.odt|*.ods|*.odp|*.zip|*.7z) 7z t "$f" >/dev/null 2>&1 && s=intact || s=damaged ;; esac; fi; printf '%s\t%s\t%s\n' "$f" "$t" "$s"; done > recovered/quality.tsv
+  z=$(command -v 7z || command -v 7zz); find recovered -type f ! -name quality.tsv -print0 | while IFS= read -r -d '' f; do t=$(file -b --mime-type "$f"); s=unknown; if [ ! -s "$f" ] || [ "$(tr -d '\0' < "$f" | head -c 1 | wc -c)" -eq 0 ]; then s=damaged; else case "${f,,}" in *.jpg|*.jpeg) jpeginfo -c "$f" | grep -q '\[OK\]' && s=intact || s=damaged ;; *.pdf) [ -z "$(pdfinfo "$f" 2>&1 >/dev/null)" ] && s=intact || s=damaged ;; *.docx|*.xlsx|*.pptx|*.odt|*.ods|*.odp|*.zip|*.7z) "$z" t "$f" >/dev/null 2>&1 && s=intact || s=damaged ;; esac; fi; printf '%s\t%s\t%s\n' "$f" "$t" "$s"; done > recovered/quality.tsv
   ```
   `recovered/quality.tsv` : chemin, type, état (`intact` : s'ouvre ; `damaged` : vide,
   rempli de zéros, ou refusé par `jpeginfo`, `pdfinfo` ou `7z` ; `unknown` : type non
-  vérifiable, vidéos par exemple). Ajoute `damaged` aux fichiers notés `incomplete` par
+  vérifiable, vidéos par exemple). Un PDF ou un document protégé par mot de passe
+  ressort `damaged` : s'il est chiffré, compte-le comme `unknown`. Ajoute `damaged` aux fichiers notés `incomplete` par
   `ctrlz plan` (`image/plan/*-files.tsv`). Donne le compte par état, et dis en premier
   l'état des fichiers que le client attendait. Un fichier abîmé peut exister ailleurs en
   meilleur état : cliché instantané, corbeille, autre copie trouvée par `photorec` ;
