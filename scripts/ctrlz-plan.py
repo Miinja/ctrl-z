@@ -186,6 +186,30 @@ def full_tree(img, m, v, geo, mft):
     return ntfs.build_tree(records, geo.cluster_size), records, bad
 
 
+def load_mft(img, m, v, geo, mft, need=None):
+    """Reads the MFT, rebuilding $MFT from every record read so far: an extension record
+    numbered 16 or more (fragmented MFT) brings more runs, read in turn.
+    Returns (final $MFT entry, (entries, records, bad)), or (entry, None) while `need`
+    reports pieces still to be read (metadata: the next call goes on)."""
+    if need and need(file_ranges(mft, v, geo)):
+        return mft, None
+    while True:
+        tree = full_tree(img, m, v, geo, mft)
+        new = tree[0].get(0)
+        if new is None or len(new.runs) <= len(mft.runs):  # runs strictly grow, or stop: always ends
+            return mft, tree
+        old = file_ranges(mft, v, geo)
+        mft = new
+        if need and need([r for r in file_ranges(mft, v, geo) if r not in old]):
+            return mft, None
+
+
+def say_mft_incomplete(n):
+    if n:
+        say(f"MFT incomplète (morceau introuvable, fichiers manquants possibles) : {n} volume(s)",
+            f"Incomplete MFT (missing piece, files may be missing): {n} volume(s)")
+
+
 # --- Modes --------------------------------------------------------------------------------
 
 def mode_metadata(img, m, size, out):
@@ -199,7 +223,7 @@ def mode_metadata(img, m, size, out):
             skipped[0] += 1  # tried and unreadable: skipped, never asked again
         return bool(ask)
 
-    found, bad_total = [], 0
+    found, bad_total, mft_incomplete = [], 0, 0
     if not need([(0, min(MIB, size))]):
         volumes = disk.find_volumes(img, size)
         pending = [need([(v.start, disk.SECTOR)]) for v in volumes]
@@ -219,10 +243,12 @@ def mode_metadata(img, m, size, out):
                 need(file_ranges(tree[i], v, geo))
             else:
                 skipped[0] += not a
-        if need(file_ranges(mft, v, geo)):
+        mft, tree = load_mft(img, m, v, geo, mft, need)
+        if tree is None:
             continue
-        entries, _, bad = full_tree(img, m, v, geo, mft)
+        entries, _, bad = tree
         bad_total += bad
+        mft_incomplete += not mft.complete
         need([r for e in entries.values() if e.is_dir
               for r in ntfs.runs_to_ranges(e.index_runs, v.start, geo.cluster_size)])
 
@@ -231,6 +257,7 @@ def mode_metadata(img, m, size, out):
     say(f"Zones à lire : {human(todo)}", f"Areas to read: {human(todo)}")
     say(f"Étapes sautées (zone illisible) : {skipped[0]}", f"Steps skipped (unreadable area): {skipped[0]}")
     say(f"Enregistrements illisibles : {bad_total}", f"Unreadable records: {bad_total}")
+    say_mft_incomplete(mft_incomplete)
     if todo:
         return 10
     if not found:
@@ -245,15 +272,17 @@ def mode_files(mode, img, m, size, out, found):
         pats = load_list(os.path.join(LISTS, "profile-exclude.txt"))
     else:
         exts = set(load_list(os.path.join(LISTS, "media-extensions.txt")))
-    items, bad_total, unknown = [], 0, 0
-    for v, geo in found:
+    items, bad_total, unknown, mft_incomplete = [], 0, 0, 0
+    for n, (v, geo) in enumerate(found, 1):
+        say(f"vol{n} : volume NTFS à l'octet {v.start}", f"vol{n}: NTFS volume at byte {v.start}")
         mft = system_tree(img, m, v, geo).get(0)
         if mft is None:
             say(f"Volume à {v.start} : enregistrement 0 de la MFT illisible, volume ignoré.",
                 f"Volume at {v.start}: MFT record 0 unreadable, volume skipped.")
             continue
-        entries, records, bad = full_tree(img, m, v, geo, mft)
+        mft, (entries, records, bad) = load_mft(img, m, v, geo, mft)
         bad_total += bad
+        mft_incomplete += not mft.complete
         for e in entries.values():
             if e.is_dir:
                 continue
@@ -265,7 +294,7 @@ def mode_files(mode, img, m, size, out, found):
                     continue
                 label = "?/" + best[1]  # media: the name is enough
             if profile_match(label, pats) if mode == "profile" else is_media(label, exts):
-                items.append((label, e.size, file_ranges(e, v, geo), e.complete))
+                items.append((f"vol{n}/{label}", e.size, file_ranges(e, v, geo), e.complete))
     bands, rows, incomplete = plan_files(items, m)
     with open(os.path.join(out, f"{mode}-files.tsv"), "w", encoding="utf-8") as f:
         for label, fsize, b in rows:
@@ -280,6 +309,7 @@ def mode_files(mode, img, m, size, out, found):
         f"Incomplete files (missing piece, known ranges included): {incomplete}")
     say(f"Enregistrements illisibles : {bad_total}", f"Unreadable records: {bad_total}")
     say(f"Fichiers au chemin inconnu : {unknown}", f"Files with an unknown path: {unknown}")
+    say_mft_incomplete(mft_incomplete)
     return 0
 
 

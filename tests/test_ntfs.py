@@ -43,7 +43,7 @@ def file_name(parent, name, ns=1, pseq=1):
     return resident(0x30, bytes(v) + name.encode("utf-16-le"))
 
 
-def record(attrs, in_use=True, is_dir=False, base=0, size=1024, seq=1, bseq=1):
+def record(attrs, in_use=True, is_dir=False, base=None, size=1024, seq=1, bseq=1):
     r = bytearray(size)
     count = size // 512 + 1
     first = align8(48 + 2 * count)
@@ -52,7 +52,7 @@ def record(attrs, in_use=True, is_dir=False, base=0, size=1024, seq=1, bseq=1):
     struct.pack_into("<H", r, 16, seq)
     struct.pack_into("<HH", r, 20, first, in_use | is_dir << 1)
     body = b"".join(attrs) + b"\xff\xff\xff\xff\0\0\0\0"
-    struct.pack_into("<IIQ", r, 24, first + len(body), size, (bseq << 48) | base if base else 0)
+    struct.pack_into("<IIQ", r, 24, first + len(body), size, 0 if base is None else (bseq << 48) | base)
     r[first:first + len(body)] = body
     r[48:50] = b"\x07\x00"
     for i in range(count - 1):
@@ -105,6 +105,19 @@ class NtfsTest(unittest.TestCase):
         self.assertEqual(tree[40].runs, [(256, 16), (512, 16)])
         self.assertEqual(tree[40].size, 131072)
         self.assertTrue(tree[40].complete)
+
+    def test_mft_extension_record_merged(self):
+        # a fragmented $MFT: its extension's base reference is record 0, sequence 1
+        recs = {
+            0: parse(record([resident(0x20, b""),
+                             nonresident(0x80, bytes([0x11, 8, 8, 0]), 0, 7, 65536, alloc=65536)]), 0),
+            20: parse(record([nonresident(0x80, bytes([0x11, 8, 48, 0]), 8, 15, 0)], base=0), 20),
+        }
+        tree = ntfs.build_tree(recs, 4096)
+        self.assertNotIn(20, tree)
+        self.assertEqual((tree[0].runs, tree[0].complete), ([(8, 8), (48, 8)], True))
+        del recs[20]
+        self.assertFalse(ntfs.build_tree(recs, 4096)[0].complete)
 
     def big_file(self, ext_bseq=1):
         return {

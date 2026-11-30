@@ -92,10 +92,13 @@ def run1(lcn, n=1):
     return bytes([0x11, n, lcn, 0])
 
 
-def synthetic_image(path):
+def synthetic_image(path, mft_ext=True):
+    """Fragmented $MFT: records 0-31 at clusters 8-15, records 32-63 at 48-55; the second
+    $DATA piece lives in extension record 20 (dropped when mft_ext is False)."""
     data = resident(0x80, b"")
     recs = {
-        0: record([nonresident(0x80, run1(8, 8), 0, 7, 32 * 1024)]),
+        0: record([resident(0x20, b""), nonresident(0x80, run1(8, 8), 0, 7, 64 * 1024)]),
+        20: record([nonresident(0x80, run1(48, 8), 8, 15, 0)], base=0),
         2: record([data]), 3: record([data]), 4: record([data]), 9: record([data]), 10: record([data]),
         5: record([file_name(5, "."), nonresident(0xA0, run1(20), 0, 0, CS, "$I30")], is_dir=True),
         6: record([nonresident(0x80, run1(30), 0, 0, 8, alloc=CS)]),
@@ -103,12 +106,16 @@ def synthetic_image(path):
         17: record([file_name(16, "Ana"), nonresident(0xA0, run1(22), 0, 0, CS, "$I30")], is_dir=True),
         18: record([file_name(17, "a.jpg"), nonresident(0x80, run1(40, 2), 0, 1, 5000, alloc=2 * CS)]),
         19: record([file_name(5, "b.txt"), nonresident(0x80, run1(44), 0, 0, 100, alloc=CS)]),
+        33: record([file_name(17, "c.docx"), nonresident(0x80, run1(60), 0, 0, 300, alloc=CS)]),
     }
+    if not mft_ext:
+        del recs[20]
     img = bytearray(SECTORS * 512)
     img[:512] = mbr([(0x07, VOL // 512, 64 * CS // 512)])
     img[VOL:VOL + 512] = ntfs_boot(spc=8, mft=8, mirr=2, rec=0xF6, total=64 * CS // 512 - 1)
     for i, r in recs.items():
-        img[VOL + 8 * CS + i * 1024:VOL + 8 * CS + (i + 1) * 1024] = r
+        at = VOL + (8 * CS + i * 1024 if i < 32 else 48 * CS + (i - 32) * 1024)
+        img[at:at + 1024] = r
         if i < 4:
             img[VOL + 2 * CS + i * 1024:VOL + 2 * CS + (i + 1) * 1024] = r
     img[VOL + 30 * CS:VOL + 30 * CS + 2] = bytes([0xFF, 0xFF])  # clusters 0-15 in use
@@ -142,21 +149,28 @@ class SyntheticFlowTest(unittest.TestCase):
             code = plan.main(list(args))
         return code, out.getvalue()
 
+    def metadata_loop(self, img, mapf, out, status):
+        codes = []
+        for _ in range(12):
+            write_map(mapf, status)
+            code, text = self.call("metadata", img, mapf, out)
+            codes.append(code)
+            if code != 10:
+                break
+            fake_ddrescue(os.path.join(out, "metadata.domain"), status)
+        return codes, text
+
     def test_metadata_loop_then_targets(self):
         with tempfile.TemporaryDirectory() as tmp:
             img, mapf, out = (os.path.join(tmp, n) for n in ("img", "map", "out"))
             synthetic_image(img)
             status = ["?"] * SECTORS
-            codes = []
-            for _ in range(10):
-                write_map(mapf, status)
-                code, text = self.call("metadata", img, mapf, out)
-                codes.append(code)
-                if code != 10:
-                    break
-                fake_ddrescue(os.path.join(out, "metadata.domain"), status)
+            codes, text = self.metadata_loop(img, mapf, out, status)
             self.assertEqual(codes[-1], 0, codes)
-            self.assertEqual(len(codes), 6)  # MBR, boot sector, MFT head, MFT + system files, indexes, done
+            # MBR, boot sector, MFT head, MFT part 1 + system files, MFT part 2 (from record 20), indexes, done
+            self.assertEqual(len(codes), 7)
+            self.assertEqual(status[sector(48)], "+")  # second MFT fragment requested and read
+            self.assertNotIn("Incomplete MFT", text)
             self.assertIn("Steps skipped (unreadable area): 1", text)  # Ana's index
             self.assertFalse(os.path.exists(os.path.join(out, "metadata.domain")))
             self.assertEqual(status[sector(20)], "+")  # root index read
@@ -164,20 +178,36 @@ class SyntheticFlowTest(unittest.TestCase):
 
             self.assertEqual(self.call("profile", img, mapf, out)[0], 0)
             with open(os.path.join(out, "profile-files.tsv"), encoding="utf-8") as f:
-                self.assertEqual(f.read(), "Users/Ana/a.jpg\t5000\t1\n")
+                self.assertEqual(sorted(f.read().splitlines()),
+                                 ["vol1/Users/Ana/a.jpg\t5000\t1", "vol1/Users/Ana/c.docx\t300\t1"])
             dom = ddmap.read_mapfile(os.path.join(out, "profile-1.domain"))
-            self.assertEqual([b[:2] for b in dom if b[2] == "+"], [(VOL + 40 * CS, 5120)])  # whole sectors
+            self.assertEqual([b[:2] for b in dom if b[2] == "+"],  # whole sectors
+                             [(VOL + 40 * CS, 5120), (VOL + 60 * CS, 512)])
             self.assertFalse(os.path.exists(os.path.join(out, "profile-2.domain")))
 
             self.assertEqual(self.call("media", img, mapf, out)[0], 0)
             with open(os.path.join(out, "media-files.tsv"), encoding="utf-8") as f:
                 self.assertEqual(sorted(f.read().splitlines()),
-                                 ["Users/Ana/a.jpg\t5000\t1", "b.txt\t100\t1"])
+                                 ["vol1/Users/Ana/a.jpg\t5000\t1", "vol1/Users/Ana/c.docx\t300\t1",
+                                  "vol1/b.txt\t100\t1"])
 
             self.assertEqual(self.call("used", img, mapf, out)[0], 0)
             dom = ddmap.read_mapfile(os.path.join(out, "used.domain"))
             todo = [b[:2] for b in dom if b[2] == "+"]
             self.assertEqual(sum(n for _, n in todo), 16 * CS - status[sector(0):sector(16)].count("+") * 512)
+
+    def test_mft_missing_extension_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            img, mapf, out = (os.path.join(tmp, n) for n in ("img", "map", "out"))
+            synthetic_image(img, mft_ext=False)
+            status = ["?"] * SECTORS
+            codes, text = self.metadata_loop(img, mapf, out, status)
+            self.assertEqual(codes[-1], 0, codes)
+            self.assertIn("Incomplete MFT (missing piece, files may be missing): 1 volume(s)", text)
+            code, text = self.call("profile", img, mapf, out)
+            self.assertIn("Incomplete MFT", text)
+            with open(os.path.join(out, "profile-files.tsv"), encoding="utf-8") as f:
+                self.assertEqual(f.read(), "vol1/Users/Ana/a.jpg\t5000\t1\n")
 
     def test_not_ntfs(self):
         with tempfile.TemporaryDirectory() as tmp:

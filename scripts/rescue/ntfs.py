@@ -148,15 +148,19 @@ def _data_complete(pieces, alloc, cluster_size):
     return alloc >= 0 and expect * cluster_size == alloc
 
 
+def _is_ext(r):
+    return bool(r.base or r.base_seq)  # base reference 0 with a sequence: an extension of $MFT itself
+
+
 def build_tree(records, cluster_size):
     ext = {}
     for r in records.values():
         b = records.get(r.base)
-        if r.base and r.in_use and b is not None and b.seq == r.base_seq:
+        if _is_ext(r) and r.in_use and b is not None and b.seq == r.base_seq:
             ext.setdefault(r.base, []).append(r)
     entries, names, seqs = {}, {}, {}
     for i, r in records.items():
-        if r.base or not r.in_use:
+        if _is_ext(r) or not r.in_use:
             continue
         parts = [r] + ext.get(i, [])
         pieces = sorted((pc for p in parts for pc in p.data_pieces), key=lambda pc: pc[0])
