@@ -134,8 +134,12 @@ ou les deux à la suite. Toujours sur `image/image.img` et `image/image.map`, pl
    ```
    sudo blockdev --getsize64 /dev/sdX
    ctrlz plan init <taille> image/image.map
+   truncate -s <taille> image/image.img
    mkdir -p image/plan
    ```
+   `truncate` donne à l'image la taille du disque sans rien écrire (les zones non lues
+   restent vides et ne prennent pas de place) : la partition se monte même si le
+   sauvetage s'arrête tôt. Sur une reprise, la commande ne change rien.
 1. Structure : répète jusqu'au code 0 de `ctrlz plan` (10 = encore des zones à lire) ; à
    chaque tour, si le disque se déconnecte ou si `ddrescue` échoue, arrête-toi et préviens
    le technicien :

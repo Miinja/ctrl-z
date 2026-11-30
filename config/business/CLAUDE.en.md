@@ -129,8 +129,12 @@ documents; or both). That gives `profile`, `media`, or both one after the other.
    ```
    sudo blockdev --getsize64 /dev/sdX
    ctrlz plan init <size> image/image.map
+   truncate -s <size> image/image.img
    mkdir -p image/plan
    ```
+   `truncate` gives the image the full size of the disk without writing anything (unread
+   areas stay empty and take no space): the partition can then be mounted even if the
+   rescue stops early. On a resume it changes nothing.
 1. Structure: repeat until `ctrlz plan` returns 0 (10 = more areas to read); on every
    round, if the disk disconnects or `ddrescue` fails, stop and warn the technician:
    ```

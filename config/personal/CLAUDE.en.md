@@ -150,8 +150,12 @@ Always on `image/image.img` and `image/image.map`, with the plans in `image/plan
    ```
    sudo blockdev --getsize64 /dev/sdX
    ctrlz plan init <size> image/image.map
+   truncate -s <size> image/image.img
    mkdir -p image/plan
    ```
+   `truncate` gives the image the full size of the disk without writing anything (unread
+   areas stay empty and take no space): the partition can then be mounted even if the
+   rescue stops early. On a resume it changes nothing.
    If `image/image.map` already exists, this is a resume: do not recreate it, go to step 1.
 1. **Disk structure.** Repeat until `ctrlz plan` returns 0 (10 = more areas to read):
    ```
