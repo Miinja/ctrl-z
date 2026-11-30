@@ -7,7 +7,7 @@ set -eu
 
 REPO=/opt/ctrl-z/repo
 GIT_URL=https://github.com/Miinja/ctrl-z.git
-PACKAGES="gddrescue smartmontools sleuthkit ntfs-3g exfatprogs testdisk hashdeep clamav python3 python3-evtx libhivex-bin reglookup cryptsetup git usbutils rsync"
+PACKAGES="gddrescue smartmontools sleuthkit ntfs-3g exfatprogs testdisk hashdeep clamav python3 python3-evtx libhivex-bin reglookup cryptsetup git usbutils rsync rifiuti2 libvshadow-utils file jpeginfo poppler-utils 7zip"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
