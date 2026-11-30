@@ -1,0 +1,91 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File *ctrlz.ps1\" check)",
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File *ctrlz.ps1\" devices)",
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File *ctrlz.ps1\" drives)",
+      "Bash(wsl --status)",
+      "Bash(tail *)",
+      "Bash(head *)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- lsblk*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- blockdev --getro *)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- blockdev --setro *)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- smartctl*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- fls*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- mactime*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- fsstat*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- ifind*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- ffind*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- icat*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- mmls*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- grep*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- find*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- file*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- jpeginfo*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- pdfinfo*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- 7z t *)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- rifiuti-vista*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- vshadowinfo*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- hashdeep*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- ctrlz plan *)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- ddrescuelog*)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- dmesg*)"
+    ],
+    "deny": [
+      "PowerShell",
+      "Bash(*blockdev --setrw*)",
+      "Bash(*bitlocker-open*)",
+      "Bash(*chntpw*)",
+      "Bash(*hivexregedit*--merge*)",
+      "Bash(*hivexsh*-w*)",
+      "Bash(*mkfs*)",
+      "Bash(*wipefs*)",
+      "Bash(*shred*)",
+      "Bash(*blkdiscard*)",
+      "Bash(*dd *of=/dev/*)",
+      "Bash(*sgdisk *--zap*)",
+      "Bash(*hdparm *--security-erase*)",
+      "Bash(*nvme format*)",
+      "Bash(*cryptsetup luksFormat*)",
+      "Bash(*rm -rf /*)",
+      "Bash(*password=*)",
+      "Bash(*pass=*)",
+      "Bash(*find *-delete*)",
+      "Bash(*usbipd bind --force*)",
+      "Bash(*mountvol*)",
+      "Bash(*NoAutoMount*)"
+    ],
+    "ask": [
+      "Bash(*ddrescue *)",
+      "Bash(*testdisk*)",
+      "Bash(*photorec*)",
+      "Bash(*mount *)",
+      "Bash(*ntfs-3g*)",
+      "Bash(*ntfsfix*)",
+      "Bash(*fsck*)",
+      "Bash(*usbipd attach*)",
+      "Bash(*usbipd detach*)",
+      "Bash(*ctrlz.ps1* attach*)",
+      "Bash(*ctrlz.ps1* detach*)",
+      "Bash(*ctrlz.ps1* setup*)",
+      "Bash(*rsync *)",
+      "Bash(*find *-exec*)",
+      "Bash(*ext4magic*)",
+      "Bash(*winget install*)",
+      "Bash(*wsl --install*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"${CLAUDE_PROJECT_DIR}/log-command.ps1\""
+          }
+        ]
+      }
+    ]
+  }
+}

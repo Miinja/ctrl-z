@@ -18,24 +18,32 @@ administrator and the BitLocker window: you give them ready to copy, with what t
 
 - **Windows side**, a single script, which answers with one JSON line:
   ```
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\Ctrl-Z\ctrlz.ps1" <command> [-BusId <id>]
+  powershell -NoProfile -ExecutionPolicy Bypass -File "$USERPROFILE\Ctrl-Z\ctrlz.ps1" <command> [-BusId <id>]
   ```
   Commands: `check`, `setup`, `devices`, `attach`, `detach`, `drives`. On failure, the
   `error` field says why; `admin_command`, when present, is the command for the person
   to run in a PowerShell opened as administrator.
-- **Linux side**, all the disk work happens in the `CtrlZ` WSL distribution, as root:
-  `wsl -d CtrlZ -u root -- <command>`. With a pipe, a redirection or a `cd`, wrap it:
-  `wsl -d CtrlZ -u root -- bash -c '<command>'` (mind the quotes: the Windows shell reads
-  them first). **A command holding a literal `$`** (`$Recycle.Bin`, `$Rxxxx`, `$((…))`)
-  or other special characters (`\`, `` ` ``, nested quotes) would be mangled on the way:
-  always pass it on standard input,
+- **Your Bash tool is Git Bash**, not PowerShell or cmd: `%USERPROFILE%` is not
+  replaced there (write `$USERPROFILE`), and it rewrites any argument that looks like an
+  absolute Linux path before handing it to a Windows program (`/dev/sdb` becomes
+  `C:/Program Files/Git/dev/sdb` for `wsl.exe`). Use only the Bash tool (not the
+  PowerShell tool): the folder's guard-rails and log follow only that one.
+- **Linux side**, all the disk work happens in the `CtrlZ` WSL distribution, as root.
+  **Every `wsl` call starts with `MSYS_NO_PATHCONV=1`**, which turns that rewriting off:
+  ```
+  MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
+  ```
+  With a pipe, a redirection, a `cd`, a literal `$` (`$Recycle.Bin`, `$Rxxxx`, `$((…))`)
+  or other special characters (`\`, `` ` ``, nested quotes), pass the command on
+  standard input (Git Bash does not rewrite what it sends there):
   ```
   wsl -d CtrlZ -u root -- bash -s <<'EOF'
   cd <folder>
   <command>
   EOF
   ```
-  (the single quotes around `EOF` prevent any substitution before `CtrlZ`). The Linux
+  (the single quotes around `EOF` prevent any substitution before `CtrlZ`). Do not use
+  `bash -c '…'`: its quotes are read twice. The Linux
   commands in this procedure are written as they run inside
   `CtrlZ`. Tools: `ddrescue`, `smartctl`, The Sleuth Kit (`fls`, `mactime`, `icat`…),
   `ntfs-3g`, `testdisk`/`photorec`, `rifiuti-vista`, `vshadowinfo`/`vshadowmount`,
@@ -330,7 +338,7 @@ settings), their photos, videos and documents, or both. That gives `profile`, `m
 or both, starting with what they need first.
 
 Always on `image/image.img` and `image/image.map`, with the plans in `image/plan/`, from
-`<folder>` (`bash -c 'cd <folder> && …'`):
+`<folder>` (on standard input, `cd <folder>` then the command):
 
 0. **Prepare** (once, at the start of a new job). Note the disk's size, then create the
    mapfile with that size:

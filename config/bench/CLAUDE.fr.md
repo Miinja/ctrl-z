@@ -19,18 +19,25 @@ lui donnes prêtes à copier, avec ce qu'elles font.
 
 - **Côté Windows**, un seul script, qui répond par une ligne JSON :
   ```
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\Ctrl-Z\ctrlz.ps1" <commande> [-BusId <id>]
+  powershell -NoProfile -ExecutionPolicy Bypass -File "$USERPROFILE\Ctrl-Z\ctrlz.ps1" <commande> [-BusId <id>]
   ```
   Commandes : `check`, `setup`, `devices`, `attach`, `detach`, `drives`. En cas d'échec,
   le champ `error` dit pourquoi ; `admin_command`, s'il est présent, est la commande à
   faire lancer par la personne dans un PowerShell ouvert en administrateur.
+- **Ton outil Bash est Git Bash**, pas PowerShell ni cmd : `%USERPROFILE%` n'y est pas
+  remplacé (écris `$USERPROFILE`), et il réécrit tout argument qui ressemble à un chemin
+  absolu Linux avant de le passer à un programme Windows (`/dev/sdb` devient
+  `C:/Program Files/Git/dev/sdb` pour `wsl.exe`). N'utilise que l'outil Bash (pas
+  l'outil PowerShell) : les garde-fous et le journal du dossier ne suivent que lui.
 - **Côté Linux**, tout le travail sur les disques se fait dans la distribution WSL
-  `CtrlZ`, en root : `wsl -d CtrlZ -u root -- <commande>`. Avec un tube, une redirection
-  ou un `cd`, enveloppe-la : `wsl -d CtrlZ -u root -- bash -c '<commande>'` (attention aux
-  guillemets : le shell Windows les lit d'abord). **Une commande qui contient un `$`
-  littéral** (`$Recycle.Bin`, `$Rxxxx`, `$((…))`) ou d'autres caractères spéciaux
-  (`\`, `` ` ``, guillemets imbriqués) serait déformée en route : passe-la toujours par
-  l'entrée standard,
+  `CtrlZ`, en root. **Chaque appel à `wsl` commence par `MSYS_NO_PATHCONV=1`**, qui
+  coupe cette réécriture :
+  ```
+  MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -- lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
+  ```
+  Avec un tube, une redirection, un `cd`, un `$` littéral (`$Recycle.Bin`, `$Rxxxx`,
+  `$((…))`) ou d'autres caractères spéciaux (`\`, `` ` ``, guillemets imbriqués), passe
+  la commande par l'entrée standard (Git Bash ne réécrit pas ce qu'il y envoie) :
   ```
   wsl -d CtrlZ -u root -- bash -s <<'EOF'
   cd <dossier>
@@ -38,7 +45,8 @@ lui donnes prêtes à copier, avec ce qu'elles font.
   EOF
   ```
   (les guillemets simples autour de `EOF` empêchent toute substitution avant
-  `CtrlZ`). Les commandes Linux de cette procédure
+  `CtrlZ`). N'utilise pas `bash -c '…'` : les guillemets y sont lus deux fois.
+  Les commandes Linux de cette procédure
   sont écrites telles qu'elles tournent dans `CtrlZ`. Outils : `ddrescue`, `smartctl`,
   The Sleuth Kit (`fls`, `mactime`, `icat`…), `ntfs-3g`, `testdisk`/`photorec`,
   `rifiuti-vista`, `vshadowinfo`/`vshadowmount`, `file`, `jpeginfo`, `pdfinfo`, `7z`,
@@ -353,7 +361,7 @@ Cela donne `profile`, `media`, ou les deux, en commençant par ce qu'il attend e
 premier.
 
 Toujours sur `image/image.img` et `image/image.map`, avec les plans dans `image/plan/`,
-depuis `<dossier>` (`bash -c 'cd <dossier> && …'`) :
+depuis `<dossier>` (par l'entrée standard, `cd <dossier>` puis la commande) :
 
 0. **Préparer** (une seule fois, au début d'un nouveau travail). Note la taille du disque,
    puis crée le mapfile avec cette taille :
