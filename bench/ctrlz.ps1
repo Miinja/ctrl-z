@@ -52,7 +52,19 @@ function Test-SettingsOutdated([string]$installed, [string]$repo) {
     return $installed -ne $repo
 }
 
+# `bash -c` argument that runs $script: sent base64-encoded, so neither Windows quoting
+# nor CRLF line endings can alter it; written to a file and run with stdin from
+# /dev/null, so no child (apt, debconf, git) can swallow it; keeps its exit code.
+function Get-BashRunner([string]$script) {
+    $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($script -replace "`r", '')))
+    return "f=`$(mktemp) && echo $b64 | base64 -d > `$f && bash `$f </dev/null; rc=`$?; rm -f `$f; exit `$rc"
+}
+
 if ($NoRun) { return }
+
+# UTF-8 without BOM: Claude Code reads UTF-8 (accents in messages), and native output
+# (usbipd, wsl with WSL_UTF8) is decoded as UTF-8 too.
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 
 # --- Output --------------------------------------------------------------------------
 
@@ -96,11 +108,9 @@ function Test-Distro {
 }
 function Test-Usbipd { return [bool](Get-Command usbipd -ErrorAction SilentlyContinue) }
 
-# Runs a bash script as root in CtrlZ. Sent base64-encoded through --exec, so neither
-# Windows quoting nor CRLF line endings can alter it.
+# Runs a bash script as root in CtrlZ (see Get-BashRunner).
 function Invoke-InDistro([string]$script) {
-    $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($script -replace "`r", '')))
-    return & wsl.exe -d $Distro -u root --exec bash -c "echo $b64 | base64 -d | bash" 2>&1
+    return & wsl.exe -d $Distro -u root --exec bash -c (Get-BashRunner $script) 2>&1
 }
 
 function Get-UsbDevices {
@@ -159,7 +169,9 @@ try {
             if (-not (Test-Distro)) {
                 $out = & wsl.exe --install Debian --name $Distro --no-launch 2>&1
                 if ($LASTEXITCODE -ne 0 -or -not (Test-Distro)) {
-                    Exit-Error "Creation de la distribution $Distro impossible." "Could not create the $Distro distribution." @{ detail = (Get-Tail $out) }
+                    Exit-Error "Creation de la distribution $Distro impossible. WSL 2.4 ou plus est necessaire (option --name) : lancer cette commande en administrateur, puis recommencer." `
+                               "Could not create the $Distro distribution. WSL 2.4 or later is needed (--name option): run this command as administrator, then try again." `
+                               @{ detail = (Get-Tail $out); admin_command = 'wsl --update' }
                 }
             }
             # setup-wsl.sh next to this script (repository checkout); otherwise (copy in
@@ -196,10 +208,12 @@ try {
             Exit-Ok @{ ok = $true }
         }
         'detach' {
-            $null = Get-Device $BusId
-            $out = & usbipd detach --busid $BusId 2>&1
-            if ($LASTEXITCODE -ne 0) {
-                Exit-Error "Retour du dock $BusId a Windows impossible." "Could not give dock $BusId back to Windows." @{ detail = (Get-Tail $out) }
+            $d = Get-Device $BusId
+            if ($d.attached) {
+                $out = & usbipd detach --busid $BusId 2>&1
+                if ($LASTEXITCODE -ne 0) {
+                    Exit-Error "Retour du dock $BusId a Windows impossible." "Could not give dock $BusId back to Windows." @{ detail = (Get-Tail $out) }
+                }
             }
             Exit-Ok @{ ok = $true }
         }
@@ -207,6 +221,9 @@ try {
             $drives = @(Get-Volume | Where-Object { $_.DriveLetter -and ($_.DriveType -eq 'Fixed' -or $_.DriveType -eq 'Removable') } |
                 Sort-Object DriveLetter | ForEach-Object {
                     $l = [string]$_.DriveLetter
+                    $disk = $null  # stays null if the volume has no partition (e.g. some virtual drives)
+                    $p = Get-Partition -DriveLetter $_.DriveLetter -ErrorAction SilentlyContinue | Select-Object -First 1
+                    if ($p) { $disk = [int]$p.DiskNumber }
                     [ordered]@{
                         letter   = $l
                         label    = [string]$_.FileSystemLabel
@@ -214,6 +231,7 @@ try {
                         size     = [long]$_.Size
                         free     = [long]$_.SizeRemaining
                         wsl_path = '/mnt/' + $l.ToLower()
+                        disk_number = $disk
                     }
                 })
             Exit-Ok @{ drives = $drives }

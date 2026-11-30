@@ -22,3 +22,14 @@ Assert ($devices[1].shared -and $devices[1].attached) 'device with PersistedGuid
 Assert (Test-SettingsOutdated '3' '4') 'settings outdated when the repository has a newer version'
 Assert (-not (Test-SettingsOutdated '4' '4')) 'settings up to date when versions match'
 Assert (-not (Test-SettingsOutdated '4' '')) 'nothing to report when the repository version is missing'
+
+# Get-BashRunner, run with Git for Windows' bash when present (WSL is not needed).
+$bash = 'C:\Program Files\Git\bin\bash.exe'
+if (Test-Path $bash) {
+    $script = "read line || true`r`necho after-read`r`nexit 3`r`n"
+    $out = & $bash -c (Get-BashRunner $script)
+    Assert ($LASTEXITCODE -eq 3) 'bash runner keeps the exit code of the script'
+    Assert (($out -join ' ') -eq 'after-read') 'bash runner: stdin reads cannot swallow the script, CRs removed'
+} else {
+    Write-Output 'skip - bash runner (Git bash not found)'
+}
