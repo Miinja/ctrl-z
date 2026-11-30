@@ -24,34 +24,35 @@ def resident(typ, value, name=""):
     return bytes(a)
 
 
-def nonresident(typ, runlist, vcn0, vcn1, size, name=""):
+def nonresident(typ, runlist, vcn0, vcn1, size, name="", alloc=None):
     n = name.encode("utf-16-le")
     run_off = align8(64 + len(n))
     a = bytearray(align8(run_off + len(runlist)))
     struct.pack_into("<IIBBH", a, 0, typ, len(a), 1, len(name), 64)
     struct.pack_into("<QQH", a, 16, vcn0, vcn1, run_off)
-    struct.pack_into("<QQQ", a, 40, size, size, size)
+    struct.pack_into("<QQQ", a, 40, size if alloc is None else alloc, size, size)
     a[64:64 + len(n)] = n
     a[run_off:run_off + len(runlist)] = runlist
     return bytes(a)
 
 
-def file_name(parent, name, ns=1):
+def file_name(parent, name, ns=1, pseq=1):
     v = bytearray(66)
-    struct.pack_into("<Q", v, 0, (1 << 48) | parent)  # sequence number in the top 16 bits
+    struct.pack_into("<Q", v, 0, (pseq << 48) | parent)  # sequence number in the top 16 bits
     v[64], v[65] = len(name), ns
     return resident(0x30, bytes(v) + name.encode("utf-16-le"))
 
 
-def record(attrs, in_use=True, is_dir=False, base=0, size=1024):
+def record(attrs, in_use=True, is_dir=False, base=0, size=1024, seq=1, bseq=1):
     r = bytearray(size)
     count = size // 512 + 1
     first = align8(48 + 2 * count)
     r[:4] = b"FILE"
     struct.pack_into("<HH", r, 4, 48, count)
+    struct.pack_into("<H", r, 16, seq)
     struct.pack_into("<HH", r, 20, first, in_use | is_dir << 1)
     body = b"".join(attrs) + b"\xff\xff\xff\xff\0\0\0\0"
-    struct.pack_into("<IIQ", r, 24, first + len(body), size, (1 << 48) | base if base else 0)
+    struct.pack_into("<IIQ", r, 24, first + len(body), size, (bseq << 48) | base if base else 0)
     r[first:first + len(body)] = body
     r[48:50] = b"\x07\x00"
     for i in range(count - 1):
@@ -99,23 +100,61 @@ class NtfsTest(unittest.TestCase):
                               nonresident(0x80, bytes([0x21, 0x10, 0x00, 0x01, 0]), 0, 15, 131072)]), 40),
         }
         self.assertEqual(recs[41].base, 40)
-        tree = ntfs.build_tree(recs)
+        tree = ntfs.build_tree(recs, 4096)
         self.assertNotIn(41, tree)
         self.assertEqual(tree[40].runs, [(256, 16), (512, 16)])
         self.assertEqual(tree[40].size, 131072)
+        self.assertTrue(tree[40].complete)
+
+    def big_file(self, ext_bseq=1):
+        return {
+            5: parse(record([file_name(5, ".", pseq=5)], is_dir=True, seq=5), 5),
+            40: parse(record([file_name(5, "big.bin", pseq=5),
+                              nonresident(0x80, bytes([0x21, 0x10, 0x00, 0x01, 0]), 0, 15, 131072)],
+                             seq=2), 40),
+            41: parse(record([nonresident(0x80, bytes([0x21, 0x10, 0x00, 0x02, 0]), 16, 31, 0)],
+                             base=40, bseq=ext_bseq), 41),
+        }
+
+    def test_missing_extension_marks_incomplete(self):
+        recs = self.big_file(ext_bseq=2)
+        self.assertTrue(ntfs.build_tree(recs, 4096)[40].complete)
+        del recs[41]
+        e = ntfs.build_tree(recs, 4096)[40]
+        self.assertEqual((e.runs, e.complete), ([(256, 16)], False))
+
+    def test_stale_extension_ignored(self):
+        e = ntfs.build_tree(self.big_file(ext_bseq=1), 4096)[40]  # base record now has sequence 2
+        self.assertEqual((e.runs, e.complete), ([(256, 16)], False))
+
+    def test_resident_and_empty_files_complete(self):
+        recs = {5: parse(record([file_name(5, ".")], is_dir=True), 5),
+                20: parse(record([file_name(5, "r.txt"), resident(0x80, b"x" * 10)]), 20),
+                21: parse(record([file_name(5, "e.txt"), nonresident(0x80, bytes(1), 0, 2**64 - 1, 0)]), 21)}
+        tree = ntfs.build_tree(recs, 4096)
+        self.assertTrue(tree[20].complete and tree[21].complete)
+
+    def test_reused_parent_gives_no_path(self):
+        recs = {5: parse(record([file_name(5, ".")], is_dir=True), 5),
+                64: parse(record([file_name(5, "Users")], is_dir=True, seq=2), 64),
+                65: parse(record([file_name(64, "a.txt", pseq=1)]), 65),
+                66: parse(record([file_name(64, "b.txt", pseq=2)]), 66)}
+        tree = ntfs.build_tree(recs, 4096)
+        self.assertIsNone(tree[65].path)
+        self.assertEqual(tree[66].path, "Users/b.txt")
 
     def test_prefers_win32_name(self):
         recs = {5: parse(record([file_name(5, ".")], is_dir=True), 5),
                 30: parse(record([file_name(5, "PROGRA~1", 2), file_name(5, "Program Files", 1)],
                                  is_dir=True), 30)}
-        self.assertEqual(ntfs.build_tree(recs)[30].path, "Program Files")
+        self.assertEqual(ntfs.build_tree(recs, 4096)[30].path, "Program Files")
 
     def test_paths_and_missing_parent(self):
         recs = {5: parse(record([file_name(5, ".")], is_dir=True), 5),
                 64: parse(record([file_name(5, "Users")], is_dir=True), 64),
                 65: parse(record([file_name(64, "a.txt")]), 65),
                 66: parse(record([file_name(70, "lost.txt")]), 66)}
-        tree = ntfs.build_tree(recs)
+        tree = ntfs.build_tree(recs, 4096)
         self.assertEqual(tree[65].path, "Users/a.txt")
         self.assertTrue(tree[64].is_dir)
         self.assertIsNone(tree[66].path)
@@ -123,7 +162,7 @@ class NtfsTest(unittest.TestCase):
     def test_deleted_excluded(self):
         recs = {5: parse(record([file_name(5, ".")], is_dir=True), 5),
                 80: parse(record([file_name(5, "gone.txt")], in_use=False), 80)}
-        self.assertNotIn(80, ntfs.build_tree(recs))
+        self.assertNotIn(80, ntfs.build_tree(recs, 4096))
 
     def test_index_allocation_runs(self):
         r = parse(record([file_name(5, "Users"),

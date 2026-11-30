@@ -6,7 +6,7 @@ from typing import Callable, Optional
 Run = tuple  # (LCN or None for a sparse run, length in clusters)
 
 REF_MASK = (1 << 48) - 1
-FILE_NAME, DATA, INDEX_ALLOCATION, END = 0x30, 0x80, 0xA0, 0xFFFFFFFF
+ATTRIBUTE_LIST, FILE_NAME, DATA, INDEX_ALLOCATION, END = 0x20, 0x30, 0x80, 0xA0, 0xFFFFFFFF
 ROOT = 5
 CHUNK = 4 << 20  # MFT bytes read per Image.read call
 
@@ -54,8 +54,14 @@ class Record:
     data_size: int = 0
     data_runs: list = field(default_factory=list)
     index_runs: list = field(default_factory=list)
-    data_vcn: int = 0  # start VCN of this record's first $DATA piece, orders extension records
-    index_vcn: int = 0
+    index_vcn: int = 0  # start VCN of this record's first $I30 piece, orders extension records
+    seq: int = 0  # sequence number of this record
+    base_seq: int = 0  # sequence number in the base reference
+    parent_seqs: list = field(default_factory=list)  # sequence number of each names[i] parent
+    data_pieces: list = field(default_factory=list)  # (start VCN, last VCN, runs) of each $DATA piece
+    data_alloc: int = -1  # allocated size of the VCN-0 $DATA piece, -1 if not in this record
+    data_resident: bool = False
+    has_attr_list: bool = False
 
 
 def _name(a):
@@ -65,9 +71,11 @@ def _name(a):
 
 def _parse(rec, index):
     first, flags = struct.unpack_from("<HH", rec, 20)
-    base = struct.unpack_from("<Q", rec, 32)[0] & REF_MASK
-    r = Record(index, base, bool(flags & 1), bool(flags & 2))
-    seen_data = seen_index = False
+    seq = struct.unpack_from("<H", rec, 16)[0]
+    base = struct.unpack_from("<Q", rec, 32)[0]
+    r = Record(index, base & REF_MASK, bool(flags & 1), bool(flags & 2),
+               seq=seq, base_seq=base >> 48)
+    seen_index = False
     off = first
     while True:
         typ, length = struct.unpack_from("<II", rec, off)
@@ -81,18 +89,21 @@ def _parse(rec, index):
         if typ == FILE_NAME and not nonres:
             vlen, voff = struct.unpack_from("<IH", a, 16)
             v = a[voff:voff + vlen]
-            parent = struct.unpack_from("<Q", v, 0)[0] & REF_MASK
-            r.names.append((parent, v[66:66 + 2 * v[64]].decode("utf-16-le", "replace"), v[65]))
+            parent = struct.unpack_from("<Q", v, 0)[0]
+            r.names.append((parent & REF_MASK, v[66:66 + 2 * v[64]].decode("utf-16-le", "replace"), v[65]))
+            r.parent_seqs.append(parent >> 48)
+        elif typ == ATTRIBUTE_LIST:
+            r.has_attr_list = True
         elif typ == DATA and a[9] == 0:
             if not nonres:
-                r.data_size = struct.unpack_from("<I", a, 16)[0]
+                r.data_size, r.data_resident = struct.unpack_from("<I", a, 16)[0], True
                 continue
-            vcn, _, run_off = struct.unpack_from("<QQH", a, 16)
+            vcn, last, run_off = struct.unpack_from("<qqH", a, 16)
             if vcn == 0:
-                r.data_size = struct.unpack_from("<Q", a, 48)[0]
-            if not seen_data:
-                r.data_vcn, seen_data = vcn, True
-            r.data_runs += parse_runlist(a[run_off:])
+                r.data_alloc, r.data_size = struct.unpack_from("<QQ", a, 40)
+            runs = parse_runlist(a[run_off:])
+            r.data_pieces.append((vcn, last, runs))
+            r.data_runs += runs
         elif typ == INDEX_ALLOCATION and nonres and _name(a) == "$I30":
             vcn, _, run_off = struct.unpack_from("<QQH", a, 16)
             if not seen_index:
@@ -120,6 +131,7 @@ class FileEntry:
     size: int
     runs: list
     index_runs: list
+    complete: bool  # False when a $DATA piece (missing extension record, truncated runlist) is absent
 
 
 def _best_name(names):
@@ -127,34 +139,54 @@ def _best_name(names):
     return min(names, key=lambda n: rank.get(n[2], 3), default=None)
 
 
-def build_tree(records):
+def _data_complete(pieces, alloc, cluster_size):
+    expect = 0
+    for start, last, runs in pieces:
+        if start != expect or sum(n for _, n in runs) != last - start + 1:
+            return False
+        expect = last + 1
+    return alloc >= 0 and expect * cluster_size == alloc
+
+
+def build_tree(records, cluster_size):
     ext = {}
     for r in records.values():
-        if r.base and r.in_use:
+        b = records.get(r.base)
+        if r.base and r.in_use and b is not None and b.seq == r.base_seq:
             ext.setdefault(r.base, []).append(r)
-    entries, names = {}, {}
+    entries, names, seqs = {}, {}, {}
     for i, r in records.items():
         if r.base or not r.in_use:
             continue
         parts = [r] + ext.get(i, [])
-        by_data = sorted(parts, key=lambda p: p.data_vcn)
+        pieces = sorted((pc for p in parts for pc in p.data_pieces), key=lambda pc: pc[0])
+        if any(p.data_resident for p in parts):
+            complete = True
+        elif pieces:
+            complete = _data_complete(pieces, max(p.data_alloc for p in parts), cluster_size)
+        else:  # no $DATA: fine, unless an attribute list says it may live in a missing extension
+            complete = r.is_dir or not r.has_attr_list
         by_index = sorted(parts, key=lambda p: p.index_vcn)
         entries[i] = FileEntry(i, None, r.is_dir, max(p.data_size for p in parts),
-                               [run for p in by_data for run in p.data_runs],
-                               [run for p in by_index for run in p.index_runs])
-        names[i] = _best_name([n for p in parts for n in p.names])
+                               [run for pc in pieces for run in pc[2]],
+                               [run for p in by_index for run in p.index_runs], complete)
+        names[i] = _best_name([n + (q,) for p in parts for n, q in zip(p.names, p.parent_seqs)])
+        seqs[i] = r.seq
     paths = {ROOT: ""} if ROOT in entries else {}
     for i, e in entries.items():
         chain, cur = [], i
         while cur not in paths:
             n = names.get(cur)
             if n is None or cur in chain:
-                break  # unnamed, missing parent or a loop
-            chain.append(cur)
-            cur = n[0]
-            if cur != ROOT and (cur not in entries or not entries[cur].is_dir):
-                cur = None  # missing parent or a reused record that is no longer a folder
+                cur = None  # unnamed or a loop
                 break
+            chain.append(cur)
+            parent, _, _, pseq = n
+            p = entries.get(parent)
+            if p is None or not p.is_dir or seqs[parent] != pseq:
+                cur = None  # missing parent, or its record was reused for something else
+                break
+            cur = parent
         base = paths.get(cur)
         for j in reversed(chain):
             base = None if base is None else (base + "/" if base else "") + names[j][1]
