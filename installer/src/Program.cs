@@ -114,6 +114,7 @@ namespace CtrlZ
                         log.WriteLine("update_persistence_intact: " + (System.Text.Encoding.ASCII.GetString(back) == "PERSISTENCE-DATA"));
                     }
                 }
+                BenchSelfTest(log);
                 File.WriteAllText(args.Length >= 4 ? args[3] : "selftest.log", log.ToString());
                 return 0;
             }
@@ -122,6 +123,36 @@ namespace CtrlZ
                 File.WriteAllText("selftest-error.log", e.ToString());
                 return 2;
             }
+        }
+
+        // /ctrlz installation into a temporary profile, the files read from the repository
+        // the exe was built in (installer\out\..\..).
+        static void BenchSelfTest(StringWriter log)
+        {
+            string repo = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", ".."));
+            string root = Path.Combine(Path.GetTempPath(), "CtrlZBenchTest");
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            string skills = Path.Combine(root, "skills"), work = Path.Combine(root, "Ctrl-Z");
+            Func<string, byte[]> fetch = delegate(string p) { return File.ReadAllBytes(Path.Combine(repo, p.Replace('/', '\\'))); };
+
+            Bench.Install(skills, work, "fr", fetch);
+            bool ok = File.ReadAllText(Path.Combine(work, "lang.txt")) == "fr";
+            foreach (string[] f in Bench.Files)
+            {
+                string dest = Bench.Destination(f, skills, work);
+                bool same = File.Exists(dest) && Convert.ToBase64String(File.ReadAllBytes(dest)) == Convert.ToBase64String(fetch(f[0]));
+                if (!same) log.WriteLine("bench_missing: " + dest);
+                ok &= same;
+            }
+            log.WriteLine("bench_install: " + ok);
+
+            string notes = Path.Combine(work, "2026-01-01_test\\notes.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(notes));
+            File.WriteAllText(notes, "client notes");
+            Bench.Install(skills, work, "en", fetch);
+            log.WriteLine("bench_keeps_jobs: " + (File.Exists(notes) && File.ReadAllText(notes) == "client notes"
+                && File.ReadAllText(Path.Combine(work, "lang.txt")) == "en"));
+            Directory.Delete(root, true);
         }
     }
 }

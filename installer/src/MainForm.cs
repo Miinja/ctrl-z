@@ -33,6 +33,7 @@ namespace CtrlZ
         readonly FlatButton lnkSettings = new FlatButton { Kind = ButtonKind.Link };
         readonly FlatButton lnkLocal = new FlatButton { Kind = ButtonKind.Link };
         readonly FlatButton lnkHelp = new FlatButton { Kind = ButtonKind.Link };
+        readonly FlatButton lnkBench = new FlatButton { Kind = ButtonKind.Link };
         readonly FlatButton btnAgain = new FlatButton();
         readonly FlatButton btnClose = new FlatButton { Kind = ButtonKind.Accent };
 
@@ -74,6 +75,8 @@ namespace CtrlZ
             btnDisk.SetBounds(Theme.S(CtlX), Theme.S(RowY[1]), Theme.S(CtlW), h);
             lnkLocal.Font = Theme.F(9f);
             lnkLocal.SetBounds(Theme.S(CtlX), Theme.S(RowY[2] + 6), Theme.S(CtlW), Theme.S(24));
+            lnkBench.Font = Theme.F(9f);
+            lnkBench.SetBounds(Theme.S(CtlX), Theme.S(RowY[2] + 38), Theme.S(CtlW), Theme.S(24));
 
             btnWrite.Font = Theme.Semi(10f);
             btnWrite.SetBounds(Theme.S(EndX - 200), Theme.S(H - 32 - 44), Theme.S(200), Theme.S(44));
@@ -81,7 +84,7 @@ namespace CtrlZ
             btnClose.Font = Theme.Semi(10f);
             btnClose.SetBounds(Theme.S(EndX - 160), Theme.S(H - 32 - 44), Theme.S(160), Theme.S(44));
             btnAgain.SetBounds(Theme.S(EndX - 160 - 12 - 200), Theme.S(H - 32 - 44), Theme.S(200), Theme.S(44));
-            Controls.AddRange(new Control[] { segEdition, lnkSettings, btnDisk, lnkLocal, btnUpdate, btnWrite, btnAgain, btnClose, segLang, lnkHelp });
+            Controls.AddRange(new Control[] { segEdition, lnkSettings, btnDisk, lnkLocal, lnkBench, btnUpdate, btnWrite, btnAgain, btnClose, segLang, lnkHelp });
 
             segLang.SelectedChanged += delegate { L.Lang = segLang.Selected == 0 ? "fr" : "en"; ApplyTexts(); };
             segEdition.SelectedChanged += delegate { ClearStatus(); ApplyTexts(); };
@@ -89,6 +92,7 @@ namespace CtrlZ
             btnDisk.Click += delegate { ChooseDisk(); };
             lnkSettings.Click += delegate { EditSettings(); };
             lnkLocal.Click += delegate { ChooseLocal(); };
+            lnkBench.Click += async delegate { await InstallBench(); };
             btnWrite.Click += async delegate { await WriteKey(false); };
             btnUpdate.Click += async delegate { await WriteKey(true); };
             btnAgain.Click += delegate { disk = null; ClearStatus(); SetView(View.Setup); };
@@ -129,11 +133,12 @@ namespace CtrlZ
                 : L.T("Remplir les réglages", "Fill in the settings");
             lnkLocal.Text = localImage != null ? L.T("Revenir à la release", "Back to the release") : L.T("Utiliser un fichier local", "Use a local file");
             lnkHelp.Text = L.T("Aide en ligne", "Online help");
+            lnkBench.Text = L.T("Installer /ctrlz sur ce PC", "Install /ctrlz on this PC");
             btnAgain.Text = L.T("Créer une autre clé", "Create another key");
             btnClose.Text = L.T("Fermer", "Close");
 
             bool setup = view == View.Setup;
-            segEdition.Visible = btnDisk.Visible = btnWrite.Visible = btnUpdate.Visible = lnkLocal.Visible = setup;
+            segEdition.Visible = btnDisk.Visible = btnWrite.Visible = btnUpdate.Visible = lnkLocal.Visible = lnkBench.Visible = setup;
             lnkSettings.Visible = setup && Edition == "business";
             btnAgain.Visible = btnClose.Visible = view == View.Done;
             segLang.Enabled = view != View.Busy;
@@ -526,6 +531,32 @@ namespace CtrlZ
             }
         }
 
+        static string BenchDoneText
+        {
+            get
+            {
+                return L.T("C'est installé. Ouvrez le dossier Ctrl-Z (" + Bench.WorkDir + ") dans l'onglet Code de l'appli Claude, acceptez la confiance du dossier la première fois, puis tapez /ctrlz.",
+                           "Installed. Open the Ctrl-Z folder (" + Bench.WorkDir + ") in the Code tab of the Claude app, accept the folder trust prompt the first time, then type /ctrlz.");
+            }
+        }
+
+        /// <summary>Installs the /ctrlz skill and the Ctrl-Z working folder for the current user.</summary>
+        async Task InstallBench()
+        {
+            lnkBench.Enabled = false;
+            try
+            {
+                string lang = L.Lang;
+                await Task.Run(delegate { Bench.Install(Bench.SkillsDir, Bench.WorkDir, lang, Bench.FetchFromGitHub); });
+                MessageDialog.Show(this, L.T("/ctrlz est installé", "/ctrlz is installed"), BenchDoneText);
+            }
+            catch (Exception e)
+            {
+                MessageDialog.Show(this, L.T("/ctrlz n'a pas été installé", "/ctrlz was not installed"), e.Message);
+            }
+            finally { lnkBench.Enabled = true; }
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (view == View.Busy)
@@ -575,6 +606,7 @@ namespace CtrlZ
                 return new MessageDialog(L.T("Effacer cette clé ?", "Erase this key?"), EraseWarning(disk, Edition),
                     L.T("Effacer et écrire", "Erase and write"), L.T("Annuler", "Cancel"), ButtonKind.Danger);
             if (state == "settings") return new SettingsDialog(settings);
+            if (state == "bench") return new MessageDialog(L.T("/ctrlz est installé", "/ctrlz is installed"), BenchDoneText, "OK", null, ButtonKind.Accent);
             if (state == "disks")
             {
                 var list = new System.Collections.Generic.List<UsbDisk> { DemoDisk(62L * 1000 * 1000 * 1000),

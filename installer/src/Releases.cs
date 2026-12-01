@@ -48,6 +48,17 @@ namespace CtrlZ
                 return reader.ReadToEnd();
         }
 
+        public static byte[] GetBytes(string url)
+        {
+            using (WebResponse resp = Request(url).GetResponse())
+            using (Stream input = resp.GetResponseStream())
+            using (var output = new MemoryStream())
+            {
+                input.CopyTo(output);
+                return output.ToArray();
+            }
+        }
+
         /// <summary>Image of the requested edition in the latest published release.</summary>
         public static ReleaseImage Latest(string edition)
         {
