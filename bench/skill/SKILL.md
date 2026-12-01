@@ -20,8 +20,13 @@ description: Récupération de données à l'atelier et diagnostic Windows sur l
    only after the person's OK, with the commands the procedure gives.
 4. **Procedure**: read
    `\\wsl.localhost\CtrlZ\opt\ctrl-z\repo\config\bench\CLAUDE.<lang>.md` in full and
-   follow it to the letter. If it is missing (no `CtrlZ` distribution yet, or not set
-   up), first run, with the person's OK, the same command with `setup` instead of `check` (Bash timeout
-   600000 ms; warn that it takes several minutes), then read it. If `setup` answers
-   with `admin_command` (WSL missing or too old), give that command to the person to run
-   in an administrator PowerShell, never run it yourself, and stop until it is done.
+   follow it to the letter. If your file tool refuses or fails on that path, read it with
+   `MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e cat /opt/ctrl-z/repo/config/bench/CLAUDE.<lang>.md`.
+   If it is missing (no `CtrlZ` distribution yet, or not set up), first run, with the
+   person's OK, the same command with `setup` instead of `check` (Bash timeout
+   600000 ms; warn that it takes several minutes), then `check` again, then read it. If
+   `setup` fails, read `detail` first: `HCS_E_HYPERV_NOT_INSTALLED` (or `virtualization`
+   false) means the processor's virtualization or the Windows feature "Virtual Machine
+   Platform" is off (BIOS/UEFI, then Windows Features), never an old WSL. If `setup`
+   answers with `admin_command` (WSL missing or too old), give that command to the person
+   to run in an administrator PowerShell, never run it yourself, and stop until it is done.

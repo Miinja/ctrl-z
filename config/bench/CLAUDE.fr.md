@@ -64,6 +64,27 @@ lui donnes prêtes à copier, avec ce qu'elles font.
   arrière-plan avec ton outil Bash (`run_in_background`) et suis-les (`ddrescuelog -t`,
   taille copiée). Préviens la personne : ne pas fermer l'appli, ne pas laisser le PC se
   mettre en veille, ne débrancher aucun dock.
+- **Garde `CtrlZ` en marche.** WSL arrête une distribution inactive au bout d'un moment,
+  et avec elle disparaissent les docks confiés, le verrou en lecture seule, les montages
+  et les boucles ; une écriture partirait alors sans bruit dans la distribution au lieu
+  de la destination. En début de séance (avant le premier `attach`), lance avec ton outil
+  Bash en arrière-plan (`run_in_background`), et laisse tourner jusqu'à la fin :
+  ```
+  MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e sleep infinity
+  ```
+  Si cette commande d'arrière-plan s'est terminée, relance-la, puis fais comme « Si le
+  disque se déconnecte » : `attach` de nouveau, disque reconnu à son numéro de série,
+  verrou, `getro` = 1, destination et image remontées.
+- **Toute commande qui écrit** dans le dossier de la récupération (par l'entrée standard)
+  commence par vérifier que la destination est bien montée ; chaque passe de `ddrescue`,
+  et toute reprise après une pause, vérifie aussi le verrou :
+  ```
+  mountpoint -q <montage> || exit 1
+  [ "$(blockdev --getro /dev/sdX)" = 1 ] || exit 1
+  ```
+  `<montage>` : `/mnt/ctrlz/dest` pour un disque sur un dock, le `wsl_path` du lecteur
+  (`/mnt/d`) pour un lecteur Windows. Si une vérification échoue, ne fais rien de plus :
+  voir « Garde `CtrlZ` en marche ».
 - **Pendant toute lecture longue**, surveille le noyau : `dmesg | tail -n 30`. Des
   « I/O error », des « reset » ou une déconnexion USB : arrête, dis-le à la personne, et
   ne reprends qu'avec son accord (voir « Si le disque se déconnecte »).
@@ -71,6 +92,9 @@ lui donnes prêtes à copier, avec ce qu'elles font.
   Windows du dossier de la récupération (`D:\Ctrl-Z\…`, ou
   `\\wsl.localhost\CtrlZ\mnt\ctrlz\dest\Ctrl-Z\…` pour un disque branché sur un dock).
   Note-y chaque étape, chaque décision et sa raison : c'est ce qui permet de reprendre.
+  Si tes outils de fichiers refusent ou échouent sur un chemin `\\wsl.localhost\…`,
+  écris par l'entrée standard (la personne confirme) : la vérification de la
+  destination, `cd <dossier>`, puis `cat >> notes.md <<'NOTE'`, le texte, `NOTE`.
 
 ## Règles absolues
 
@@ -146,6 +170,8 @@ technique. Annonce-la avec sa raison.
     faut activer la virtualisation du processeur dans le BIOS/UEFI du PC (Intel VT-x,
     ou AMD-V / SVM selon le processeur), puis la fonctionnalité Windows « Plateforme de
     machine virtuelle » (Fonctionnalités de Windows), et redémarrer.
+- `virtualization` faux (même avec `wsl` vrai) : aucun hyperviseur ne tourne, WSL 2 ne
+  peut pas démarrer. Explique comme pour `HCS_E_HYPERV_NOT_INSTALLED` ci-dessus.
 - `usbipd` faux : avec l'accord de la personne, donne
   `winget install --exact dorssel.usbipd-win` à lancer en administrateur, puis redémarrer
   l'appli Claude (la nouvelle commande n'est vue qu'après).
@@ -154,7 +180,14 @@ technique. Annonce-la avec sa raison.
   plusieurs minutes. Lance-le avec ton outil Bash, délai fixé à 600000 ms.
 - `distro` vrai : lance quand même `setup`, il met à jour les outils et le dépôt
   (`git pull`). Si l'ouverture de `/ctrlz` l'a déjà fait dans cette séance, ne le refais
-  pas. Si `setup` renvoie `admin_command` (`wsl --update`), donne-la à la personne.
+  pas.
+- Si `setup` échoue, lis d'abord `detail`. `HCS_E_HYPERV_NOT_INSTALLED` (ou
+  `virtualization` faux dans la réponse) veut dire virtualisation, pas un WSL trop
+  ancien : explique comme ci-dessus, jamais `wsl --update`. `Packages not installed: …` :
+  tout le reste est prêt ; dis quels outils manquent et à quoi ils servent. Sinon, s'il
+  renvoie `admin_command` (`wsl --update`), donne-la à la personne.
+- Après `setup`, relance `check` : `settings_outdated` compare avec le dépôt que `setup`
+  vient de mettre à jour.
 - `settings_outdated` vrai : les garde-fous du dossier sont plus anciens que ceux du
   dépôt. Dis-le, et conseille de relancer le bouton « Installer /ctrlz sur ce PC » de
   l'installeur avant de commencer. Tu ne modifies jamais `settings.json` toi-même.
@@ -205,7 +238,8 @@ dock ; au retour, comme « Si le disque se déconnecte ».
    ce `disk_number` comme destination. Lance `devices` et présente la liste en clair
    (« le dock Sabrent, 2-3, déjà autorisé ; un clavier… »). Fais choisir le dock du
    client.
-2. `attach -BusId <id>`. Si la réponse contient `admin_command` (dock jamais autorisé),
+2. Vérifie que le maintien en marche (voir « Garde `CtrlZ` en marche ») tourne, puis
+   `attach -BusId <id>`. Si la réponse contient `admin_command` (dock jamais autorisé),
    donne-la à lancer dans un PowerShell administrateur (`usbipd bind --busid <id>`, une
    fois pour toutes par dock), attends que la personne dise que c'est fait, et relance
    `attach`.
@@ -226,7 +260,8 @@ dock ; au retour, comme « Si le disque se déconnecte ».
    numéro de série) dans `notes.md` dès que le dossier existe.
 
 **Si le disque se déconnecte** (il disparaît de `lsblk`, `ddrescue` s'arrête sur des
-erreurs, `dmesg` montre une déconnexion) : préviens la personne. Avec son accord,
+erreurs, `dmesg` montre une déconnexion, ou le maintien en marche s'est terminé) :
+préviens la personne. Avec son accord, le maintien en marche relancé s'il le faut,
 `devices`, puis `attach` de nouveau, réidentifie le disque **par son numéro de série** (son
 nom `sdX` peut avoir changé), remets le verrou et vérifie `getro` = 1 avant toute lecture.
 `ddrescue` reprend là où il en était grâce au mapfile. Plusieurs déconnexions : voir
@@ -265,6 +300,18 @@ mkdir -p <dossier>/image <dossier>/recovered
 et `notes.md` dedans. Si un dossier `<destination>/Ctrl-Z/*_<nom>` existe déjà, c'est une
 **reprise** : réutilise-le, lis `notes.md` et reprends où il en était (ne recrée jamais un
 `image.map` existant). Dans la suite, `<dossier>` est ce dossier, vu depuis `CtrlZ`.
+
+Ensuite (nouveau dossier ou reprise), écris son chemin Windows dans le dossier de travail,
+pour que le journal des commandes aille dans `<dossier>\notes\commands.jsonl` (la
+personne confirme) :
+
+```
+echo '<chemin Windows du dossier>' > "$USERPROFILE/Ctrl-Z/current-job.txt"
+```
+
+(`D:\Ctrl-Z\<AAAA-MM-JJ>_<nom>`, ou
+`\wsl.localhost\CtrlZ\mnt\ctrlz\dest\Ctrl-Z\<AAAA-MM-JJ>_<nom>` pour un disque sur un
+dock).
 
 ### 4. Objectif, état du disque, méthode
 
@@ -368,7 +415,9 @@ Cela donne `profile`, `media`, ou les deux, en commençant par ce qu'il attend e
 premier.
 
 Toujours sur `image/image.img` et `image/image.map`, avec les plans dans `image/plan/`,
-depuis `<dossier>` (par l'entrée standard, `cd <dossier>` puis la commande) :
+depuis `<dossier>` (par l'entrée standard : les deux vérifications de « Toute commande
+qui écrit », `cd <dossier>`, puis la commande ; `getro` de nouveau avant chaque passe de
+`ddrescue`) :
 
 0. **Préparer** (une seule fois, au début d'un nouveau travail). Note la taille du disque,
    puis crée le mapfile avec cette taille :
@@ -444,7 +493,8 @@ puis les étapes 3 à 5 de la méthode 1, avec `/mnt/ctrlz/img-p2` comme source 
 
 Dis-le avec la raison (« la structure du disque est illisible : je copie tout le disque,
 puis je cherche les fichiers dans la copie »). Préparer comme l'étape 0 de la méthode 2
-(sauf sur une reprise), puis :
+(sauf sur une reprise), puis, chaque passe par l'entrée standard après les deux
+vérifications de « Toute commande qui écrit » :
 
 ```
 ddrescue -d -n --min-read-rate=1MiB /dev/sdX image/image.img image/image.map
@@ -625,11 +675,11 @@ partition est `loopNp3`. Sans clé : voir « Quand s'arrêter ».
   l'entrée standard, `wsl -d CtrlZ -u root -- bash -s <<'EOF'`, `cd <dossier>`, la
   commande, `EOF`) :
   ```
-  z=$(command -v 7z || command -v 7zz); find recovered -type f ! -name quality.tsv -print0 | while IFS= read -r -d '' f; do t=$(file -b --mime-type "$f"); s=unknown; if [ ! -s "$f" ] || [ "$(tr -d '\0' < "$f" | head -c 1 | wc -c)" -eq 0 ]; then s=damaged; else case "${f,,}" in *.jpg|*.jpeg) jpeginfo -c "$f" | grep -q '\[OK\]' && s=intact || s=damaged ;; *.pdf) [ -z "$(pdfinfo "$f" 2>&1 >/dev/null)" ] && s=intact || s=damaged ;; *.docx|*.xlsx|*.pptx|*.odt|*.ods|*.odp|*.zip|*.7z) "$z" t "$f" >/dev/null 2>&1 && s=intact || s=damaged ;; esac; fi; printf '%s\t%s\t%s\n' "$f" "$t" "$s"; done > recovered/quality.tsv
+  z=$(command -v 7z || command -v 7zz); find recovered -type f ! -name quality.tsv -print0 | while IFS= read -r -d '' f; do t=$(file -b --mime-type "$f"); s=unknown; if [ ! -s "$f" ] || [ "$(tr -d '\0' < "$f" | head -c 1 | wc -c)" -eq 0 ]; then s=damaged; else case "${f,,}" in *.jpg|*.jpeg) jpeginfo -c "$f" | grep -q '\[OK\]' && s=intact || s=damaged ;; *.pdf) [ -z "$(pdfinfo "$f" 2>&1 >/dev/null)" ] && s=intact || s=damaged ;; *.docx|*.xlsx|*.pptx|*.odt|*.ods|*.odp|*.zip|*.7z) [ -z "$z" ] || { "$z" t "$f" >/dev/null 2>&1 && s=intact || s=damaged; } ;; esac; fi; printf '%s\t%s\t%s\n' "$f" "$t" "$s"; done > recovered/quality.tsv
   ```
   `recovered/quality.tsv` : chemin, type, état (`intact` : s'ouvre ; `damaged` : vide,
   rempli de zéros, ou refusé par `jpeginfo`, `pdfinfo` ou `7z` ; `unknown` : type non
-  vérifiable, vidéos par exemple). Un PDF ou un document protégé par mot de passe
+  vérifiable, vidéos par exemple, ou archives et documents Office quand `7z` manque). Un PDF ou un document protégé par mot de passe
   ressort `damaged` : s'il est chiffré, compte-le comme `unknown`. Ajoute `damaged` aux fichiers notés `incomplete` par
   `ctrlz plan` (`image/plan/*-files.tsv`). Donne le compte par état, et dis en premier
   l'état des fichiers que le client attendait. Un fichier abîmé peut exister ailleurs en
@@ -673,7 +723,13 @@ Seulement quand la personne le demande :
    `umount /mnt/ctrlz/dest`). Vérifie avec `lsblk` que plus rien n'est monté.
 2. `detach -BusId <id>` pour chaque dock transmis (le client, et celui de la destination
    le cas échéant).
-3. Dis où sont les fichiers, et qu'on peut éteindre le dock et retirer le disque. Le
+3. Vide le fichier du travail en cours, pour que le journal revienne au dossier de
+   travail (la personne confirme), puis arrête le maintien en marche (sa commande
+   d'arrière-plan) :
+   ```
+   : > "$USERPROFILE/Ctrl-Z/current-job.txt"
+   ```
+4. Dis où sont les fichiers, et qu'on peut éteindre le dock et retirer le disque. Le
    montage automatique étant coupé, un disque de destination rendu à Windows peut n'avoir
    aucune lettre : dans « Gestion des disques », clic droit sur sa partition, « Modifier
    la lettre de lecteur ».

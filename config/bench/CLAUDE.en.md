@@ -61,13 +61,36 @@ administrator and the BitLocker window: you give them ready to copy, with what t
   background with your Bash tool (`run_in_background`) and follow them (`ddrescuelog -t`,
   size copied). Warn the person: do not close the app, do not let the PC go to sleep, do
   not unplug any dock.
+- **Keep `CtrlZ` running.** WSL stops an idle distribution after a while, and with it go
+  the docks handed over, the read-only lock, the mounts and the loops; a write would then
+  land silently inside the distribution instead of the destination. At the start of the
+  session (before the first `attach`), start with your Bash tool in the background
+  (`run_in_background`), and leave it running until the end:
+  ```
+  MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e sleep infinity
+  ```
+  If that background command has ended, start it again, then proceed as in "If the disk
+  disconnects": `attach` again, disk identified by its serial number, lock, `getro` = 1,
+  destination and image mounted again.
+- **Every command that writes** into the recovery folder (on standard input) starts by
+  checking that the destination is really mounted; every `ddrescue` round, and any
+  resume after a pause, also checks the lock:
+  ```
+  mountpoint -q <mount> || exit 1
+  [ "$(blockdev --getro /dev/sdX)" = 1 ] || exit 1
+  ```
+  `<mount>`: `/mnt/ctrlz/dest` for a disk on a dock, the drive's `wsl_path` (`/mnt/d`)
+  for a Windows drive. If a check fails, do nothing more: see "Keep `CtrlZ` running".
 - **During any long read**, watch the kernel: `dmesg | tail -n 30`. "I/O error", "reset"
   or a USB disconnect: stop, tell the person, and resume only with their agreement (see
   "If the disk disconnects").
 - `notes.md` and `report.md`: write them with your file tools, through the Windows path
   of the recovery folder (`D:\Ctrl-Z\…`, or `\\wsl.localhost\CtrlZ\mnt\ctrlz\dest\Ctrl-Z\…`
   for a disk on a dock). Write down each step, each decision and its reason: that is
-  what makes resuming possible.
+  what makes resuming possible. If your file tools refuse or fail on a
+  `\\wsl.localhost\…` path, write through standard input instead (the person confirms):
+  the destination check, `cd <folder>`, then `cat >> notes.md <<'NOTE'`, the text,
+  `NOTE`.
 
 ## Absolute rules
 
@@ -138,6 +161,8 @@ At every `/ctrlz`, run `check` and read each field:
     processor's virtualization must be turned on in the PC's BIOS/UEFI (Intel VT-x, or
     AMD-V / SVM depending on the processor), then the Windows feature "Virtual Machine
     Platform" (Windows Features), and restart.
+- `virtualization` false (even with `wsl` true): no hypervisor is running, so WSL 2
+  cannot start. Explain as for `HCS_E_HYPERV_NOT_INSTALLED` above.
 - `usbipd` false: with the person's agreement, give
   `winget install --exact dorssel.usbipd-win` to run as administrator, then restart the
   Claude app (the new command is only seen after that).
@@ -146,7 +171,13 @@ At every `/ctrlz`, run `check` and read each field:
   several minutes. Run it with your Bash tool, timeout set to 600000 ms.
 - `distro` true: run `setup` anyway, it updates the tools and the repository
   (`git pull`). If opening `/ctrlz` already did it in this session, do not do it again.
-  If `setup` returns `admin_command` (`wsl --update`), give it to the person.
+- If `setup` fails, read `detail` first. `HCS_E_HYPERV_NOT_INSTALLED` (or
+  `virtualization` false in the answer) means virtualization, not an old WSL: explain as
+  above, never `wsl --update`. `Packages not installed: …`: everything else is ready;
+  say which tools are missing and what they are used for. Otherwise, if it returns
+  `admin_command` (`wsl --update`), give it to the person.
+- After `setup`, run `check` again: `settings_outdated` compares with the repository that
+  `setup` has just updated.
 - `settings_outdated` true: the folder's guard-rails are older than the repository's.
   Say so, and advise running the installer's "Install /ctrlz on this PC" button again
   before starting. You never change `settings.json` yourself.
@@ -194,7 +225,8 @@ resuming, proceed as in "If the disk disconnects".
    move on to the hand-over at once, and never offer that letter or that `disk_number`
    as a destination. Run `devices` and present the list in plain words ("the Sabrent
    dock, 2-3, already allowed; a keyboard…"). Have the customer's dock picked.
-2. `attach -BusId <id>`. If the answer holds `admin_command` (dock never allowed), give
+2. Check that the keep-alive (see "Keep `CtrlZ` running") is running, then
+   `attach -BusId <id>`. If the answer holds `admin_command` (dock never allowed), give
    it to run in an administrator PowerShell (`usbipd bind --busid <id>`, once and for all
    per dock), wait until the person says it is done, and run `attach` again.
 3. In `CtrlZ`, wait a few seconds, then:
@@ -214,7 +246,8 @@ resuming, proceed as in "If the disk disconnects".
    size, serial number) in `notes.md` as soon as the folder exists.
 
 **If the disk disconnects** (it vanishes from `lsblk`, `ddrescue` stops on errors,
-`dmesg` shows a disconnect): warn the person. With their agreement, `devices`, then
+`dmesg` shows a disconnect, or the keep-alive has ended): warn the person. With their
+agreement, the keep-alive started again if needed, `devices`, then
 `attach` again, identify the disk again **by its serial number** (its `sdX` name may have
 changed), set the lock again and check `getro` = 1 before any read. `ddrescue` resumes
 where it was thanks to the mapfile. Several disconnects: see "When to stop".
@@ -251,6 +284,16 @@ mkdir -p <folder>/image <folder>/recovered
 with `notes.md` in it. If a folder `<destination>/Ctrl-Z/*_<name>` already exists, this is
 a **resume**: reuse it, read `notes.md` and carry on where it stopped (never recreate an
 existing `image.map`). Below, `<folder>` is this folder, as seen from `CtrlZ`.
+
+Then (new folder or resume) write its Windows path into the working folder, so that the
+command log goes into `<folder>\notes\commands.jsonl` (the person confirms):
+
+```
+echo '<Windows path of the folder>' > "$USERPROFILE/Ctrl-Z/current-job.txt"
+```
+
+(`D:\Ctrl-Z\<YYYY-MM-DD>_<name>`, or
+`\\wsl.localhost\CtrlZ\mnt\ctrlz\dest\Ctrl-Z\<YYYY-MM-DD>_<name>` for a disk on a dock).
 
 ### 4. Goal, disk health, method
 
@@ -345,7 +388,8 @@ settings), their photos, videos and documents, or both. That gives `profile`, `m
 or both, starting with what they need first.
 
 Always on `image/image.img` and `image/image.map`, with the plans in `image/plan/`, from
-`<folder>` (on standard input, `cd <folder>` then the command):
+`<folder>` (on standard input: the two checks of "Every command that writes",
+`cd <folder>`, then the command; `getro` again before every `ddrescue` round):
 
 0. **Prepare** (once, at the start of a new job). Note the disk's size, then create the
    mapfile with that size:
@@ -417,7 +461,7 @@ then steps 3 to 5 of method 1, with `/mnt/ctrlz/img-p2` as the source and
 
 Say so with the reason ("the disk's structure is unreadable: I copy the whole disk, then
 look for the files in the copy"). Prepare as in step 0 of method 2 (except on a resume),
-then:
+then, each round on standard input after the two checks of "Every command that writes":
 
 ```
 ddrescue -d -n --min-read-rate=1MiB /dev/sdX image/image.img image/image.map
@@ -593,11 +637,12 @@ BitLocker partition. On an image, the partition is `loopNp3`. No key: see "When 
   command (too many quotes for `bash -c '…'`: pass it on standard input,
   `wsl -d CtrlZ -u root -- bash -s <<'EOF'`, `cd <folder>`, the command, `EOF`):
   ```
-  z=$(command -v 7z || command -v 7zz); find recovered -type f ! -name quality.tsv -print0 | while IFS= read -r -d '' f; do t=$(file -b --mime-type "$f"); s=unknown; if [ ! -s "$f" ] || [ "$(tr -d '\0' < "$f" | head -c 1 | wc -c)" -eq 0 ]; then s=damaged; else case "${f,,}" in *.jpg|*.jpeg) jpeginfo -c "$f" | grep -q '\[OK\]' && s=intact || s=damaged ;; *.pdf) [ -z "$(pdfinfo "$f" 2>&1 >/dev/null)" ] && s=intact || s=damaged ;; *.docx|*.xlsx|*.pptx|*.odt|*.ods|*.odp|*.zip|*.7z) "$z" t "$f" >/dev/null 2>&1 && s=intact || s=damaged ;; esac; fi; printf '%s\t%s\t%s\n' "$f" "$t" "$s"; done > recovered/quality.tsv
+  z=$(command -v 7z || command -v 7zz); find recovered -type f ! -name quality.tsv -print0 | while IFS= read -r -d '' f; do t=$(file -b --mime-type "$f"); s=unknown; if [ ! -s "$f" ] || [ "$(tr -d '\0' < "$f" | head -c 1 | wc -c)" -eq 0 ]; then s=damaged; else case "${f,,}" in *.jpg|*.jpeg) jpeginfo -c "$f" | grep -q '\[OK\]' && s=intact || s=damaged ;; *.pdf) [ -z "$(pdfinfo "$f" 2>&1 >/dev/null)" ] && s=intact || s=damaged ;; *.docx|*.xlsx|*.pptx|*.odt|*.ods|*.odp|*.zip|*.7z) [ -z "$z" ] || { "$z" t "$f" >/dev/null 2>&1 && s=intact || s=damaged; } ;; esac; fi; printf '%s\t%s\t%s\n' "$f" "$t" "$s"; done > recovered/quality.tsv
   ```
   `recovered/quality.tsv`: path, type, status (`intact`: opens; `damaged`: empty, filled
   with zeros, or rejected by `jpeginfo`, `pdfinfo` or `7z`; `unknown`: type that cannot
-  be checked, videos for example). A password-protected PDF or document comes out
+  be checked, videos for example, or archives and Office documents when `7z` is
+  missing). A password-protected PDF or document comes out
   `damaged`: if it is encrypted, count it as `unknown`. Also count as `damaged` the files `ctrlz plan` marked
   `incomplete` (`image/plan/*-files.tsv`). Give the count per status, and first the
   status of the files the customer was waiting for. A damaged file may exist elsewhere
@@ -640,7 +685,12 @@ Only when the person asks for it:
    nothing is mounted any more.
 2. `detach -BusId <id>` for each dock handed over (the customer's, and the destination's
    if any).
-3. Say where the files are, and that the dock can be switched off and the disk removed.
+3. Empty the job file, so that the log goes back to the working folder (the person
+   confirms), then stop the keep-alive (its background command):
+   ```
+   : > "$USERPROFILE/Ctrl-Z/current-job.txt"
+   ```
+4. Say where the files are, and that the dock can be switched off and the disk removed.
    With automount off, a destination disk given back to Windows may have no letter: in
    "Disk Management", right-click its partition, "Change Drive Letter and Paths".
 

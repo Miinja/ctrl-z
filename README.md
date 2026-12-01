@@ -216,8 +216,9 @@ versions, Sleuth Kit, PhotoRec) is always offered.
 - Windows 10 or 11.
 - **Hardware virtualization enabled in the BIOS/UEFI** (Intel VT-x, AMD-V or SVM). Without
   it WSL 2 does not start (error `HCS_E_HYPERV_NOT_INSTALLED`).
-- The Windows feature "Virtual Machine Platform" and WSL 2
-  (`wsl --install --no-distribution`, as administrator, then reboot).
+- The Windows feature "Virtual Machine Platform" and WSL 2, version 2.4 or later (needed
+  for `wsl --install … --name`; `wsl --install --no-distribution`, or `wsl --update`, as
+  administrator, then reboot).
 - [usbipd-win](https://github.com/dorssel/usbipd-win), which passes the dock to WSL
   (`winget install --exact dorssel.usbipd-win`).
 - [Git for Windows](https://git-scm.com/download/win): it is Claude Code's shell on
@@ -229,8 +230,9 @@ versions, Sleuth Kit, PhotoRec) is always offered.
   customer's disk.
 
 At every start `/ctrlz` checks Windows automount, WSL, the `CtrlZ` distribution,
-usbipd-win and the version of the folder's guard-rails. Virtualization is not checked in
-advance: it is diagnosed when the WSL setup fails (`HCS_E_HYPERV_NOT_INSTALLED`). What is
+usbipd-win and the version of the folder's guard-rails. Virtualization is only hinted at
+in advance (is a hypervisor running?): it is diagnosed when the WSL setup fails
+(`HCS_E_HYPERV_NOT_INSTALLED`). What is
 missing is installed after your OK: the distribution and its tools automatically;
 usbipd-win and WSL with administrator rights (you are given the command); virtualization
 only in the BIOS/UEFI.

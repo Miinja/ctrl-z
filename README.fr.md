@@ -223,8 +223,9 @@ récupérés (s'ouvrent-ils ?), rapport précis. La recherche des fichiers suppr
 - Windows 10 ou 11.
 - **Virtualisation matérielle activée dans le BIOS/UEFI** (Intel VT-x, AMD-V ou SVM). Sans
   elle, WSL 2 ne démarre pas (erreur `HCS_E_HYPERV_NOT_INSTALLED`).
-- La fonctionnalité Windows « Plateforme de machine virtuelle » et WSL 2
-  (`wsl --install --no-distribution`, en administrateur, puis redémarrage).
+- La fonctionnalité Windows « Plateforme de machine virtuelle » et WSL 2, version 2.4 ou
+  plus (nécessaire pour `wsl --install … --name` ; `wsl --install --no-distribution`, ou
+  `wsl --update`, en administrateur, puis redémarrage).
 - [usbipd-win](https://github.com/dorssel/usbipd-win), qui passe le dock à WSL
   (`winget install --exact dorssel.usbipd-win`).
 - [Git for Windows](https://git-scm.com/download/win) : c'est le shell de Claude Code sous
@@ -237,8 +238,8 @@ récupérés (s'ouvrent-ils ?), rapport précis. La recherche des fichiers suppr
 
 À chaque démarrage, `/ctrlz` contrôle le montage automatique de Windows, WSL, la
 distribution `CtrlZ`, usbipd-win et la version des garde-fous du dossier. La
-virtualisation n'est pas contrôlée d'avance : elle est diagnostiquée quand la préparation
-de WSL échoue (`HCS_E_HYPERV_NOT_INSTALLED`). Ce qui manque est installé après votre
+virtualisation n'est qu'estimée d'avance (un hyperviseur tourne-t-il ?) : elle est
+diagnostiquée quand la préparation de WSL échoue (`HCS_E_HYPERV_NOT_INSTALLED`). Ce qui manque est installé après votre
 accord : la distribution et ses outils automatiquement ; usbipd-win et WSL avec des droits
 d'administrateur (la commande vous est donnée) ; la virtualisation, uniquement dans le
 BIOS/UEFI.
