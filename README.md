@@ -351,15 +351,14 @@ publishes the release. File names are fixed (`ctrl-z-personal.iso`, `ctrl-z-busi
 ## Status
 
 - [x] Procedures for both editions and /ctrlz, in English and French
-- [x] Images — built and published by GitHub on every release; boot tested in a virtual machine (BIOS and UEFI, plain and encrypted persistence, memtest86+)
-- [x] Start-up assistant — tested in a virtual machine: menus, disk choice, read-only lock, not-enough-space warning. Wi-Fi menu **not tested**
-- [x] Windows installer — copy, settings, read-back and download resume tested on a file
+- [x] Key used for real: written by the installer, booted on a real PC, data recovered and Windows diagnosed with Claude
+- [x] Images — built and published by GitHub on every release; boot also tested in a virtual machine (BIOS and UEFI, plain and encrypted persistence, memtest86+)
+- [x] Start-up assistant — used for real, and tested in a virtual machine (read-only lock, not-enough-space warning). Wi-Fi menu **not tested**
+- [x] Windows installer — used for real; copy, settings, read-back and download resume also tested on a file. "Update" on a real key: **not tried yet**
 - [x] Priority rescue — unit tests, and a full rescue on an NTFS image on every push: partial copy mounted read-only, targeted files checked by SHA-256, caches never read, damaged MFT and unreadable areas handled
-- [x] Windows diagnosis — tested on a fake Windows disk (fabricated registry and BCD, event logs from a real Windows 11, BitLocker unlocked read-only)
-- [x] Logging and upload to the server — tested end to end locally
-- [x] /ctrlz at the workshop PC — Windows script and installer tested on this PC; guard-rails checked only by `bench/check-guardrails.py`, never against a real Claude Code; **never tried on the workshop PC with a real dock**
-- [ ] Writing a real key with the installer, and first boot on a real key — **never tried**
-- [ ] A real Claude session on a real failing disk, for recovery or diagnosis — **never tried**
+- [x] Windows diagnosis — used for real, and tested on a fake Windows disk (fabricated registry and BCD, event logs from a real Windows 11, BitLocker unlocked read-only)
+- [x] Logging — tested end to end locally; upload to a real server **not tried yet**
+- [x] /ctrlz at the workshop PC — used for real with Claude Code; guard-rails fixed after that field report (PowerShell tool)
 - [ ] Log server and Forgejo — files ready in `server/`, to be deployed
 
 ### Recovery scenarios tested by hand

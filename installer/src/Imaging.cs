@@ -73,7 +73,7 @@ namespace CtrlZ
         /// Writes the image at the start of the target, then the settings block (or zeros,
         /// to erase the one from an earlier write). Returns the SHA-256 of what was written.
         /// </summary>
-        public static string Write(string imagePath, Stream target, byte[] blob, Action<long, long> progress)
+        public static string Write(string imagePath, Stream target, byte[] blob, Action<long, long> progress, byte[] keepPartitionsFrom = null)
         {
             using (var sha = SHA256.Create())
             using (var src = new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.Read, Chunk))
@@ -86,6 +86,10 @@ namespace CtrlZ
                     int n = 0, r;
                     while (n < buf.Length && (r = src.Read(buf, n, buf.Length - n)) > 0) n += r;
                     if (n == 0) break;
+                    // Update: sector 0 goes out with the key's partition entries already in it, so an
+                    // interrupted write never hides the persistence; the checksum covers what is written.
+                    if (done == 0 && keepPartitionsFrom != null)
+                        Buffer.BlockCopy(keepPartitionsFrom, KeyEntries, buf, KeyEntries, KeyEntriesLength);
                     sha.TransformBlock(buf, 0, n, null, 0);
                     // A raw disk only accepts multiples of the sector size.
                     int padded = (n + 4095) / 4096 * 4096;

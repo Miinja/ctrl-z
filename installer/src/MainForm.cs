@@ -571,7 +571,7 @@ namespace CtrlZ
 
                     using (RawDisk raw = Disks.OpenForWrite(target, update))
                     {
-                        string sha = Imaging.Write(image, raw.Stream, blob, delegate(long d, long t) { Progress(1, L.T("Écriture de la clé", "Writing the key"), d, t); });
+                        string sha = Imaging.Write(image, raw.Stream, blob, delegate(long d, long t) { Progress(1, L.T("Écriture de la clé", "Writing the key"), d, t); }, keyStart);
                         raw.Stream.Flush(true);
                         if (!Imaging.Verify(raw.Stream, length, sha, blob, delegate(long d, long t) { Progress(2, L.T("Relecture de contrôle", "Verifying"), d, t); }))
                             throw new IOException(L.T("La relecture de la clé ne correspond pas à l'image. La clé est peut-être défectueuse : essayez-en une autre.",

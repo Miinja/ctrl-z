@@ -114,7 +114,11 @@ namespace CtrlZ
                         log.WriteLine("update_key_data_start: " + (Imaging.KeyDataStart(keyStart) == dataStart));
                         log.WriteLine("update_fits: " + Imaging.FitsBefore(length, dataStart));
                         log.WriteLine("update_refuses_too_big: " + !Imaging.FitsBefore(dataStart, dataStart));
-                        string sha2 = Imaging.Write(args[1], target, null, null);
+                        string sha2 = Imaging.Write(args[1], target, null, null, keyStart);
+                        // As if the write stopped here: the persistence must still be listed in sector 0.
+                        var cut = new byte[512];
+                        target.Position = 0; target.Read(cut, 0, 512);
+                        log.WriteLine("update_cut_keeps_partitions: " + (Imaging.KeyDataStart(cut) == dataStart));
                         log.WriteLine("update_verify: " + Imaging.Verify(target, length, sha2, null, null));
                         log.WriteLine("update_partitions_restored: " + Imaging.RestoreKeyPartitions(target, keyStart));
                         var back = new byte[marker.Length];

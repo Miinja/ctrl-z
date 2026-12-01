@@ -360,15 +360,14 @@ toujours la dernière release.
 ## Statut
 
 - [x] Procédures des deux éditions et de /ctrlz, en français et en anglais
-- [x] Images — construites et publiées par GitHub à chaque release ; démarrage testé en machine virtuelle (BIOS et UEFI, persistance en clair et chiffrée, memtest86+)
-- [x] Assistant de démarrage — testé en machine virtuelle : menus, choix des disques, verrou en lecture seule, espace insuffisant signalé. Menu Wi-Fi **non testé**
-- [x] Installeur Windows — copie, réglages, relecture et reprise de téléchargement testés sur fichier
+- [x] Clé utilisée en vrai : écrite par l'installeur, démarrée sur un vrai PC, données récupérées et Windows diagnostiqué avec Claude
+- [x] Images — construites et publiées par GitHub à chaque release ; démarrage aussi testé en machine virtuelle (BIOS et UEFI, persistance en clair et chiffrée, memtest86+)
+- [x] Assistant de démarrage — utilisé en vrai, et testé en machine virtuelle (verrou en lecture seule, espace insuffisant signalé). Menu Wi-Fi **non testé**
+- [x] Installeur Windows — utilisé en vrai ; copie, réglages, relecture et reprise de téléchargement testés aussi sur fichier. « Mettre à jour » sur une vraie clé : **pas encore essayé**
 - [x] Sauvetage par priorités — tests unitaires, et un sauvetage complet sur image NTFS à chaque push : copie partielle montée en lecture seule, fichiers visés vérifiés par SHA-256, caches jamais lus, MFT abîmée et zones illisibles gérées
-- [x] Diagnostic Windows — testé sur un faux disque Windows (registre et BCD fabriqués, journaux d'un vrai Windows 11, BitLocker ouvert en lecture seule)
-- [x] Journalisation et envoi au serveur — testés de bout en bout en local
-- [x] /ctrlz au poste — tests du script Windows et de l'installeur sur ce PC ; garde-fous vérifiés seulement par `bench/check-guardrails.py`, jamais avec un vrai Claude Code ; **jamais essayé sur le poste de l'atelier avec un vrai dock**
-- [ ] Écriture d'une vraie clé par l'installeur, et premier démarrage sur une vraie clé — **jamais essayés**
-- [ ] Une vraie session Claude sur un vrai disque en panne, en récupération comme en diagnostic — **jamais essayée**
+- [x] Diagnostic Windows — utilisé en vrai, et testé sur un faux disque Windows (registre et BCD fabriqués, journaux d'un vrai Windows 11, BitLocker ouvert en lecture seule)
+- [x] Journalisation — testée de bout en bout en local ; envoi à un vrai serveur **pas encore essayé**
+- [x] /ctrlz au poste — utilisé en vrai avec Claude Code ; les garde-fous ont été corrigés après ce retour (outil PowerShell)
 - [ ] Serveur de journaux et Forgejo — fichiers prêts dans `server/`, à déployer
 
 ### Scénarios de récupération testés à la main
