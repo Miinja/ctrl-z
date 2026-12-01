@@ -105,24 +105,25 @@ recovered (twice is comfortable). Plug it into a different port from the key.
 
 Download `CtrlZInstaller.exe` from the
 [latest release](https://github.com/Miinja/ctrl-z/releases/latest) and run it as
-administrator:
+administrator, **USB key** tab:
 
 1. **Edition**: Personal or Business;
-2. **USB key**: "Select the key". It will be erased completely;
-3. **Write the key**: the installer downloads the image, checks its fingerprint, writes it,
-   then reads the key back to check it. The key drawn on the left follows the progress.
+2. **USB key**: "Select the key…". It will be erased completely;
+3. **Erase and write**: the installer downloads the image, checks its fingerprint, writes it,
+   then reads the key back to check it. The ring around the Z key follows the progress.
 
-**Updating a key already in use**: select it, then "Update the key". Only the system is
+**Updating a key already in use**: select it, then "Update". Only the system is
 replaced by the latest version, in the key's edition; the Claude sign-in, the settings, the
 logs and the `CTRL-Z` partition are kept. Claude's procedures update themselves at every
 session anyway. A key made before v0.7 has no room set aside for a larger image: if the new
 version does not fit, the installer says so without writing anything, and the key has to be
 rewritten once.
 
-Bottom left: the language (FR / EN) and the online help. "Use a local file" writes an
-`.iso` you already have instead of downloading the latest release.
+Top right: the language (FR / EN) and the online help. "Local image file…" writes an
+`.iso` you already have instead of downloading the latest release. The window follows the
+Windows light or dark theme and its text size (Accessibility).
 
-**Business edition settings** ("Fill in the settings" link under the edition):
+**Business edition settings** ("Fill in the settings" link next to the edition):
 
 | Field | Required | Where to find the value |
 |---|---|---|
@@ -242,7 +243,7 @@ only in the BIOS/UEFI.
 
 ### Installation
 
-In the installer, click **Install /ctrlz on this PC**. It creates
+In the installer, **Workshop PC** tab, click **Install /ctrlz**. It creates
 `%USERPROFILE%\.claude\skills\ctrlz` (the skill) and `%USERPROFILE%\Ctrl-Z` (the working
 folder, with Claude's guard-rails). Run it again to update the guard-rails.
 

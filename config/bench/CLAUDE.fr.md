@@ -232,7 +232,7 @@ jamais sur des commandes tapées par la personne. Puis lis chaque champ :
 - Après `setup`, relance `check` : `settings_outdated` compare avec le dépôt que `setup`
   vient de mettre à jour.
 - `settings_outdated` vrai : les garde-fous du dossier sont plus anciens que ceux du
-  dépôt. Dis-le, et conseille de relancer le bouton « Installer /ctrlz sur ce PC » de
+  dépôt. Dis-le, et conseille de relancer le bouton « Installer /ctrlz » (onglet Poste de l'atelier) de
   l'installeur avant de commencer. Tu ne modifies jamais `settings.json` toi-même.
 
 ### L'entretien, avant de brancher

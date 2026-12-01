@@ -220,7 +220,7 @@ person type the commands. Then read each field:
 - After `setup`, run `check` again: `settings_outdated` compares with the repository that
   `setup` has just updated.
 - `settings_outdated` true: the folder's guard-rails are older than the repository's.
-  Say so, and advise running the installer's "Install /ctrlz on this PC" button again
+  Say so, and advise running the installer's "Install /ctrlz" button (Workshop PC tab) again
   before starting. You never change `settings.json` yourself.
 
 ### The interview, before plugging in

@@ -109,24 +109,25 @@ récupérer (le double est confortable). Branchez-le sur un autre port que la cl
 
 Téléchargez `CtrlZInstaller.exe` depuis la
 [dernière release](https://github.com/Miinja/ctrl-z/releases/latest) et lancez-le en
-administrateur :
+administrateur, onglet **Clé USB** :
 
 1. **Édition** : Particulier ou Entreprise ;
-2. **Clé USB** : « Choisir la clé ». Elle sera entièrement effacée ;
-3. **Écrire la clé** : l'installeur télécharge l'image, vérifie son empreinte, l'écrit,
-   puis relit la clé pour contrôle. La clé dessinée à gauche suit l'avancement.
+2. **Clé USB** : « Choisir la clé… ». Elle sera entièrement effacée ;
+3. **Effacer et écrire** : l'installeur télécharge l'image, vérifie son empreinte, l'écrit,
+   puis relit la clé pour contrôle. L'anneau autour de la touche Z suit l'avancement.
 
-**Mettre à jour une clé déjà utilisée** : choisissez-la, puis « Mettre à jour la clé ».
+**Mettre à jour une clé déjà utilisée** : choisissez-la, puis « Mettre à jour ».
 Seul le système est remplacé par la dernière version, dans l'édition de la clé ; la
 connexion Claude, les réglages, les journaux et la partition `CTRL-Z` sont conservés. Les
 procédures de Claude, elles, se mettent à jour seules à chaque session. Une clé créée avant
 la v0.7 n'a pas de place prévue pour une image plus grande : si la nouvelle version ne
 tient pas, l'installeur le dit sans rien écrire, et il faut réécrire la clé une fois.
 
-En bas à gauche : la langue (FR / EN) et l'aide en ligne. « Utiliser un fichier local »
-écrit une image `.iso` que vous avez déjà, au lieu de télécharger la dernière release.
+En haut à droite : la langue (FR / EN) et l'aide en ligne. « Fichier image local… » écrit
+une image `.iso` que vous avez déjà, au lieu de télécharger la dernière release. La fenêtre
+suit le thème clair ou sombre de Windows et sa taille du texte (Accessibilité).
 
-**Réglages de l'édition entreprise** (lien « Remplir les réglages » sous l'édition) :
+**Réglages de l'édition entreprise** (lien « Remplir les réglages » à côté de l'édition) :
 
 | Champ | Obligatoire | Où trouver la valeur |
 |---|---|---|
@@ -249,7 +250,7 @@ BIOS/UEFI.
 
 ### Installation
 
-Dans l'installeur, cliquez sur **Installer /ctrlz sur ce PC**. Il crée
+Dans l'installeur, onglet **Poste de l'atelier**, cliquez sur **Installer /ctrlz**. Il crée
 `%USERPROFILE%\.claude\skills\ctrlz` (la compétence) et `%USERPROFILE%\Ctrl-Z` (le dossier de
 travail, avec les garde-fous de Claude). Relancez-le pour mettre à jour ces garde-fous.
 
