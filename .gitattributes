@@ -2,3 +2,6 @@
 * text=auto eol=lf
 # Scripts Windows en CRLF
 *.ps1      text eol=crlf
+# Langages affichés par GitHub : un extrait Caddy n'est pas du Vim, les docs ne comptent pas
+*.snippet  linguist-language=Text
+docs/**    linguist-documentation
