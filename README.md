@@ -17,6 +17,7 @@ to type.
 - [Requirements](#requirements)
 - [Creating a key](#creating-a-key)
 - [Usage](#usage)
+- [At the workshop PC: /ctrlz](#at-the-workshop-pc-ctrlz)
 - [Safety](#safety)
 - [Development](#development)
 - [Status](#status)
@@ -39,6 +40,8 @@ to type.
 - **Windows diagnosis**: for a PC that no longer boots or keeps crashing, a read-only
   inventory, BitLocker unlocked with the recovery key, event logs read, then the
   recommended repairs with their commands.
+- **At the workshop PC: `/ctrlz`**: the same recovery on Windows, from Claude Code, with
+  the customer's disk on a USB or M.2 dock handed to WSL.
 - **Memory test** (memtest86+) in the boot menu: faulty memory corrupts copies silently.
 - **English and French** throughout: installer, key messages, Claude's instructions.
 
@@ -198,16 +201,66 @@ For a PC that no longer boots, loops on automatic repair, shows blue screens or 
    to most risky, with the commands to type in the Windows recovery environment (`chkdsk`,
    `sfc`, `DISM`, `bcdboot`…).
 
-### Windows mode
+## At the workshop PC: /ctrlz
 
-Claude Code can also run directly on Windows, from the key's `CTRL-Z` partition:
+Claude Code can also work on the workshop's Windows PC, without the key. The customer's
+disk is removed from their PC, plugged into a USB or M.2 dock, then handed to WSL: Claude
+runs the same recovery as on the key, with the same three methods and the practice of
+expert recoverers: intake interview before plugging in, symptom triage (physically
+damaged disk or a plain logical problem), targeted search, quality check of the recovered
+files (do they open?), precise report. A search for deleted files (recycle bin, previous
+versions, Sleuth Kit, PhotoRec) is always offered.
 
-```
-powershell -ExecutionPolicy Bypass -File .\windows\start-claude.ps1
-```
+### Prerequisites
 
-When the session ends: sign-out, report copied to the key, and everything the session
-added to the PC removed.
+- Windows 10 or 11.
+- **Hardware virtualization enabled in the BIOS/UEFI** (Intel VT-x, AMD-V or SVM). Without
+  it WSL 2 does not start (error `HCS_E_HYPERV_NOT_INSTALLED`).
+- The Windows feature "Virtual Machine Platform" and WSL 2
+  (`wsl --install --no-distribution`, as administrator, then reboot).
+- [usbipd-win](https://github.com/dorssel/usbipd-win), which passes the dock to WSL
+  (`winget install --exact dorssel.usbipd-win`).
+- [Git for Windows](https://git-scm.com/download/win): it is Claude Code's shell on
+  Windows.
+- The Claude desktop app with its Code tab (or Claude Code on the command line) and a
+  Claude account.
+- **Windows automount turned off**: `mountvol /N` as administrator, and once `mountvol /R`
+  to forget drive letters already remembered. That way Windows never mounts the
+  customer's disk.
+
+`/ctrlz` checks all of this at every start and installs what it can, after your OK: the
+WSL distribution and its tools automatically; usbipd-win and WSL with administrator
+rights (it gives you the command); virtualization only in the BIOS/UEFI.
+
+### Installation
+
+In the installer, click **Install /ctrlz on this PC**. It creates
+`%USERPROFILE%\.claude\skills\ctrlz` (the skill) and `%USERPROFILE%\Ctrl-Z` (the working
+folder, with Claude's guard-rails). Run it again to update the guard-rails.
+
+### Use
+
+Open the `Ctrl-Z` folder in the Code tab, accept the folder trust prompt the first time,
+then type `/ctrlz`. Five steps:
+
+1. **Checks** of the PC (prerequisites above, automount).
+2. **The customer's disk**: you pick it from the list; it is handed to WSL and locked
+   read-only.
+3. **The destination** and the name of the recovery folder.
+4. **SMART**, then the standard method that fits (below).
+5. **Recovery**, deleted files, quality check, report, and the dock given back to Windows.
+
+The three standard methods:
+
+| Disk state | Method |
+|---|---|
+| SMART good | Direct copy of the files (`rsync`, user folder first) |
+| SMART bad, readable file system | Targeted rescue with `ddrescue` and `ctrlz plan` |
+| Unreadable disk | Full clone with `ddrescue`, then TestDisk, Sleuth Kit, PhotoRec |
+
+Specific to the bench: Windows never mounts the disk (automount off); the read-only lock
+is set in WSL; the folder's guard-rails block destructive commands; the BitLocker key is
+typed in a separate window, never in the conversation.
 
 ## Safety
 
@@ -233,7 +286,7 @@ added to the PC removed.
 ```
 config/
   personal/, business/   Claude's procedure per edition and language, permissions
-  windows/               Windows mode procedures and permissions
+  bench/                 /ctrlz procedure and guard-rails (workshop PC)
 scripts/
   session.sh             Launcher (`ctrlz` command)
   ctrlz-plan.py          Priority rescue (`ctrlz plan` command)
@@ -249,7 +302,7 @@ scripts/
 hooks/log-command.sh     Log of every Claude command
 build/                   Image build (Debian live-build), packages
 installer/               Windows installer (C#, no SDK: build.ps1)
-windows/                 Windows mode
+bench/                   Workshop PC: /ctrlz (Windows script, WSL, skill)
 server/                  Log receiver and Forgejo, behind Caddy
 tests/                   Tests (see below)
 docs/superpowers/        Designs and plans of changes
@@ -284,14 +337,14 @@ publishes the release. File names are fixed (`ctrl-z-personal.iso`, `ctrl-z-busi
 
 ## Status
 
-- [x] Procedures for both editions and Windows mode, in English and French
+- [x] Procedures for both editions and /ctrlz, in English and French
 - [x] Images — built and published by GitHub on every release; boot tested in a virtual machine (BIOS and UEFI, plain and encrypted persistence, memtest86+)
 - [x] Start-up assistant — tested in a virtual machine: menus, disk choice, read-only lock, not-enough-space warning. Wi-Fi menu **not tested**
 - [x] Windows installer — copy, settings, read-back and download resume tested on a file
 - [x] Priority rescue — unit tests, and a full rescue on an NTFS image on every push: partial copy mounted read-only, targeted files checked by SHA-256, caches never read, damaged MFT and unreadable areas handled
 - [x] Windows diagnosis — tested on a fake Windows disk (fabricated registry and BCD, event logs from a real Windows 11, BitLocker unlocked read-only)
 - [x] Logging and upload to the server — tested end to end locally
-- [x] Windows mode — launcher tested with a stand-in program instead of Claude
+- [x] /ctrlz at the workshop PC — Windows script and installer tested on this PC; **never tried on the workshop PC with a real dock**
 - [ ] Writing a real key with the installer, and first boot on a real key — **never tried**
 - [ ] A real Claude session on a real failing disk, for recovery or diagnosis — **never tried**
 - [ ] Log server and Forgejo — files ready in `server/`, to be deployed

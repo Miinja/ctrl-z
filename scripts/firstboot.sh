@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # First boot of a key: reads the settings left by the installer, then creates on the
 # key itself the persistence partition (remembered Claude sign-in, settings, logs) and
-# the "CTRL-Z" partition used by Windows mode.
+# the "CTRL-Z" partition (exFAT, readable from Windows).
 #
 # Started by `ctrlz` (through sudo) as long as the persistence is not active.
 # It only touches the key the system booted from, and only its free space.
@@ -138,8 +138,7 @@ else
     exit 0
   fi
 
-  # The persistence is capped; the rest goes to the partition Windows can read (Windows
-  # mode, present in both editions).
+  # The persistence is capped; the rest goes to the CTRL-Z partition, readable from Windows.
   [ "$PERSIST_SIZE_MIB" -gt $(( FREE_MIB / 2 )) ] && PERSIST_SIZE_MIB=$(( FREE_MIB / 2 ))
   WIN_MIB=$(( FREE_MIB - PERSIST_SIZE_MIB ))
   P_START=$(( START_MIB * 2048 ))
@@ -207,21 +206,13 @@ sync; umount "$MNT"; rmdir "$MNT"
 [ -n "$BLOB_OFF" ] && cr_blob_erase "$DISK" "$BLOB_OFF"
 
 mkfs.exfat -L CTRL-Z "$WINPART" >/dev/null
-WMNT="$(mktemp -d)"
-mount "$WINPART" "$WMNT"
-mkdir -p "$WMNT/config"
-cp -r "$CR_REPO/windows" "$WMNT/"
-cp -r "$CR_REPO/config/windows" "$WMNT/config/"
-echo "$EDITION" > "$WMNT/windows/edition.txt"
-echo "$CR_LANG" > "$WMNT/windows/lang.txt"
-sync; umount "$WMNT"; rmdir "$WMNT"
 
-if ui_yesno "$(t "Persistance créée, ainsi que la partition CTRL-Z (mode Windows).
+if ui_yesno "$(t "Persistance créée, ainsi que la partition CTRL-Z.
 
 Elle sera active au PROCHAIN démarrage de la clé : la connexion au compte Claude ne sera mémorisée qu'à partir de là.
 
 Redémarrer maintenant ?" \
-"Persistence created, along with the CTRL-Z partition (Windows mode).
+"Persistence created, along with the CTRL-Z partition.
 
 It becomes active at the NEXT boot of the key: the Claude account sign-in is only remembered from then on.
 

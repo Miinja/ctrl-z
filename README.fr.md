@@ -18,6 +18,7 @@ vous n'avez pas de commande à taper.
 - [Prérequis](#prérequis)
 - [Créer une clé](#créer-une-clé)
 - [Utilisation](#utilisation)
+- [Au poste de l'atelier : /ctrlz](#au-poste-de-latelier--ctrlz)
 - [Sécurité](#sécurité)
 - [Développement](#développement)
 - [Statut](#statut)
@@ -41,6 +42,8 @@ vous n'avez pas de commande à taper.
 - **Diagnostic Windows** : pour un PC qui ne démarre plus ou plante, inventaire en lecture
   seule, ouverture de BitLocker avec la clé de récupération, lecture des journaux
   d'événements, puis les réparations recommandées avec leurs commandes.
+- **Au poste de l'atelier : `/ctrlz`** : la même récupération sous Windows, depuis Claude
+  Code, avec le disque du client sur un dock USB ou M.2 confié à WSL.
 - **Test de la mémoire** (memtest86+) au menu de démarrage : une mémoire défaillante
   corrompt les copies sans prévenir.
 - **Français et anglais** partout : installeur, messages de la clé, consignes de Claude.
@@ -205,17 +208,69 @@ reste en lecture seule.
    moins risquée à la plus lourde, avec les commandes à taper dans l'environnement de
    récupération de Windows (`chkdsk`, `sfc`, `DISM`, `bcdboot`…).
 
-### Mode Windows
+## Au poste de l'atelier : /ctrlz
 
-Claude Code peut aussi tourner directement sous Windows, depuis la partition `CTRL-Z` de la
-clé :
+Claude Code peut aussi travailler sur le PC Windows de l'atelier, sans clé. Le disque du
+client est retiré de son PC, branché sur un dock USB ou M.2, puis confié à WSL : Claude
+mène la même récupération que sur la clé, avec les mêmes trois méthodes, et la pratique
+des spécialistes : entretien avant de brancher, tri des symptômes (disque physiquement
+abîmé ou simple problème logique), recherche ciblée, contrôle de qualité des fichiers
+récupérés (s'ouvrent-ils ?), rapport précis. La recherche des fichiers supprimés
+(corbeille, versions précédentes, Sleuth Kit, PhotoRec) est toujours proposée.
 
-```
-powershell -ExecutionPolicy Bypass -File .\windows\start-claude.ps1
-```
+### Prérequis
 
-À la fermeture : déconnexion, rapport recopié sur la clé, et suppression de tout ce que la
-session a ajouté au PC.
+- Windows 10 ou 11.
+- **Virtualisation matérielle activée dans le BIOS/UEFI** (Intel VT-x, AMD-V ou SVM). Sans
+  elle, WSL 2 ne démarre pas (erreur `HCS_E_HYPERV_NOT_INSTALLED`).
+- La fonctionnalité Windows « Plateforme de machine virtuelle » et WSL 2
+  (`wsl --install --no-distribution`, en administrateur, puis redémarrage).
+- [usbipd-win](https://github.com/dorssel/usbipd-win), qui passe le dock à WSL
+  (`winget install --exact dorssel.usbipd-win`).
+- [Git for Windows](https://git-scm.com/download/win) : c'est le shell de Claude Code sous
+  Windows.
+- L'application Claude pour bureau, avec son onglet Code (ou Claude Code en ligne de
+  commande) et un compte Claude.
+- Le **montage automatique de Windows désactivé** : `mountvol /N` en administrateur, et
+  une fois `mountvol /R` pour oublier les lettres déjà mémorisées. Ainsi Windows ne monte
+  jamais le disque du client.
+
+`/ctrlz` contrôle tout cela à chaque démarrage et installe ce qu'il peut, après votre
+accord : la distribution WSL et ses outils automatiquement ; usbipd-win et WSL avec des
+droits d'administrateur (il vous donne la commande) ; la virtualisation, uniquement dans
+le BIOS/UEFI.
+
+### Installation
+
+Dans l'installeur, cliquez sur **Installer /ctrlz sur ce PC**. Il crée
+`%USERPROFILE%\.claude\skills\ctrlz` (la compétence) et `%USERPROFILE%\Ctrl-Z` (le dossier de
+travail, avec les garde-fous de Claude). Relancez-le pour mettre à jour ces garde-fous.
+
+### Utilisation
+
+Ouvrez le dossier `Ctrl-Z` dans l'onglet Code, acceptez la demande de confiance dans le
+dossier la première fois, puis tapez `/ctrlz`. Cinq étapes :
+
+1. **Contrôles** du poste (prérequis ci-dessus, montage automatique).
+2. **Le disque du client** : vous le choisissez dans la liste ; il est confié à WSL et
+   verrouillé en lecture seule.
+3. **La destination** et le nom du dossier de récupération.
+4. **SMART**, puis la méthode standard qui convient (ci-dessous).
+5. **Récupération**, fichiers supprimés, contrôle de qualité, rapport, et le dock rendu à
+   Windows.
+
+Les trois méthodes standard :
+
+| État du disque | Méthode |
+|---|---|
+| SMART bon | Copie directe des fichiers (`rsync`, dossier utilisateur d'abord) |
+| SMART mauvais, système de fichiers lisible | Sauvetage ciblé avec `ddrescue` et `ctrlz plan` |
+| Disque illisible | Clonage complet avec `ddrescue`, puis TestDisk, Sleuth Kit, PhotoRec |
+
+Spécifique au poste : Windows ne monte jamais le disque (montage automatique désactivé) ;
+le verrou en lecture seule est posé dans WSL ; les garde-fous du dossier bloquent les
+commandes destructrices ; la clé BitLocker se saisit dans une fenêtre séparée, jamais
+dans la conversation.
 
 ## Sécurité
 
@@ -242,7 +297,7 @@ session a ajouté au PC.
 ```
 config/
   personal/, business/   Procédure de Claude par édition et par langue, permissions
-  windows/               Procédures et permissions du mode Windows
+  bench/                 Procédure et garde-fous de /ctrlz (poste de l'atelier)
 scripts/
   session.sh             Lanceur (commande `ctrlz`)
   ctrlz-plan.py          Sauvetage par priorités (commande `ctrlz plan`)
@@ -258,7 +313,7 @@ scripts/
 hooks/log-command.sh     Journal de chaque commande de Claude
 build/                   Construction des images (Debian live-build), paquets
 installer/               Installeur Windows (C#, sans SDK : build.ps1)
-windows/                 Mode Windows
+bench/                   Poste de l'atelier : /ctrlz (script Windows, WSL, compétence)
 server/                  Récepteur de journaux et Forgejo, derrière Caddy
 tests/                   Tests (voir ci-dessous)
 docs/superpowers/        Designs et plans des évolutions
@@ -293,14 +348,14 @@ toujours la dernière release.
 
 ## Statut
 
-- [x] Procédures des deux éditions et du mode Windows, en français et en anglais
+- [x] Procédures des deux éditions et de /ctrlz, en français et en anglais
 - [x] Images — construites et publiées par GitHub à chaque release ; démarrage testé en machine virtuelle (BIOS et UEFI, persistance en clair et chiffrée, memtest86+)
 - [x] Assistant de démarrage — testé en machine virtuelle : menus, choix des disques, verrou en lecture seule, espace insuffisant signalé. Menu Wi-Fi **non testé**
 - [x] Installeur Windows — copie, réglages, relecture et reprise de téléchargement testés sur fichier
 - [x] Sauvetage par priorités — tests unitaires, et un sauvetage complet sur image NTFS à chaque push : copie partielle montée en lecture seule, fichiers visés vérifiés par SHA-256, caches jamais lus, MFT abîmée et zones illisibles gérées
 - [x] Diagnostic Windows — testé sur un faux disque Windows (registre et BCD fabriqués, journaux d'un vrai Windows 11, BitLocker ouvert en lecture seule)
 - [x] Journalisation et envoi au serveur — testés de bout en bout en local
-- [x] Mode Windows — lanceur testé avec un programme témoin à la place de Claude
+- [x] /ctrlz au poste — tests du script Windows et de l'installeur sur ce PC ; **jamais essayé sur le poste de l'atelier avec un vrai dock**
 - [ ] Écriture d'une vraie clé par l'installeur, et premier démarrage sur une vraie clé — **jamais essayés**
 - [ ] Une vraie session Claude sur un vrai disque en panne, en récupération comme en diagnostic — **jamais essayée**
 - [ ] Serveur de journaux et Forgejo — fichiers prêts dans `server/`, à déployer
