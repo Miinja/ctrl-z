@@ -153,6 +153,12 @@ namespace CtrlZ
             log.WriteLine("bench_keeps_jobs: " + (File.Exists(notes) && File.ReadAllText(notes) == "client notes"
                 && File.ReadAllText(Path.Combine(work, "lang.txt")) == "en"));
             Directory.Delete(root, true);
+
+            // 404 (or offline): a readable message naming the file, not the raw WebException
+            string msg = "";
+            try { Bench.FetchFromGitHub("bench/does-not-exist.txt"); } catch (IOException e) { msg = e.Message; }
+            log.WriteLine("bench_fetch_error: " + (msg.Contains("bench/does-not-exist.txt") && msg.Contains(L.T("Rien n'a été installé", "Nothing was installed"))));
+            log.WriteLine("bench_same_user: " + (Bench.OtherDesktopUser() == null));
         }
     }
 }

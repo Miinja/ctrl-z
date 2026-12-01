@@ -543,6 +543,12 @@ namespace CtrlZ
         /// <summary>Installs the /ctrlz skill and the Ctrl-Z working folder for the current user.</summary>
         async Task InstallBench()
         {
+            string other = Bench.OtherDesktopUser();
+            if (other != null && !MessageDialog.Ask(this, L.T("Installer pour un autre compte ?", "Install for another account?"),
+                    L.T("Ce programme tourne sous " + Environment.UserName + ", pas sous " + other + " (le compte de la session). /ctrlz sera installé dans " + Bench.WorkDir + " et " + other + " ne le verra pas.",
+                        "This program runs as " + Environment.UserName + ", not as " + other + " (the session's account). /ctrlz will be installed in " + Bench.WorkDir + " and " + other + " will not see it."),
+                    L.T("Installer quand même", "Install anyway"), L.T("Annuler", "Cancel"), false))
+                return;
             lnkBench.Enabled = false;
             try
             {
