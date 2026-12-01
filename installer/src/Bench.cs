@@ -13,6 +13,12 @@ namespace CtrlZ
     public static class Bench
     {
         /// <summary>Repository path, then destination: "skill" (under the skills folder) or "work" (under the working folder).</summary>
+        // Bump bench/workspace/settings-version whenever ANY of these files changes (not only
+        // settings.json): `ctrlz.ps1 check` compares only that number with the repository's
+        // copy in the CtrlZ distribution, so it is the one signal that the installed copies
+        // (skill, guard-rails, hook, ctrlz.ps1) are stale. Re-running the installer rewrites
+        // them all. The repository copy is refreshed by `setup` (git pull), so the warning
+        // appears from the `check` that follows a `setup`.
         public static readonly string[][] Files = {
             new[] { "bench/skill/SKILL.md", "skill", "ctrlz\\SKILL.md" },
             new[] { "bench/workspace/CLAUDE.md", "work", "CLAUDE.md" },

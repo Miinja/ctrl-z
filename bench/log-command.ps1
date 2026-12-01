@@ -1,7 +1,9 @@
 # PostToolUse hook (workshop PC, /ctrlz): logs every command Claude runs.
 # Claude Code sends the details of the call as JSON on standard input.
-# The log goes to RECOVERY_JOURNAL (a file path, e.g. <recovery folder>\notes\commands.jsonl)
-# when it is set, otherwise to %USERPROFILE%\Ctrl-Z\journal\commands.jsonl.
+# The log goes to RECOVERY_JOURNAL (a file path) when it is set; otherwise to
+# <recovery folder>\notes\commands.jsonl when %USERPROFILE%\Ctrl-Z\current-job.txt holds the
+# Windows path of a reachable recovery folder (written by Claude when it creates the folder,
+# emptied at the end of the session); otherwise to %USERPROFILE%\Ctrl-Z\journal\commands.jsonl.
 # This script never fails: it must not block the session.
 
 try {
@@ -25,7 +27,14 @@ try {
     }
 
     $journal = $env:RECOVERY_JOURNAL
-    if (-not $journal) { $journal = Join-Path $env:USERPROFILE 'Ctrl-Z\journal\commands.jsonl' }
+    if (-not $journal) {
+        $jobFile = Join-Path $env:USERPROFILE 'Ctrl-Z\current-job.txt'
+        $job = ''
+        if (Test-Path -LiteralPath $jobFile) { $job = "$(Get-Content -LiteralPath $jobFile -TotalCount 1 -Encoding UTF8)".Trim() }
+        # Only an existing folder: an unmounted destination must not get a stray notes\ folder.
+        if ($job -and (Test-Path -LiteralPath $job -PathType Container)) { $journal = Join-Path $job 'notes\commands.jsonl' }
+        else { $journal = Join-Path $env:USERPROFILE 'Ctrl-Z\journal\commands.jsonl' }
+    }
     [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($journal))
     $line = $entry | ConvertTo-Json -Compress
     # UTF-8 without BOM, one entry per line

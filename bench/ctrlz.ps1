@@ -6,7 +6,7 @@
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File ctrlz.ps1 <command> [-BusId <id>] [-Lang fr|en]
 #
-#   check     Windows automount, WSL, distribution, usbipd, version of the guard-rails
+#   check     Windows automount, WSL, virtualization, distribution, usbipd, version of the guard-rails
 #   setup     creates the CtrlZ distribution if missing, runs setup-wsl.sh in it
 #   devices   USB devices seen by usbipd
 #   attach    hands a dock to CtrlZ (it must have been shared once by an administrator)
@@ -47,6 +47,12 @@ function ConvertFrom-UsbipdState([string]$json) {
     }
 }
 
+# Output of a failed WSL command that means the processor's virtualization, or the
+# Windows feature "Virtual Machine Platform", is off (wsl --status still succeeds then).
+function Test-VirtualizationError([string]$text) {
+    return $text -match 'HCS_E_HYPERV_NOT_INSTALLED|0x80370102|enablevirtualization|Virtual Machine Platform|Plateforme de machine virtuelle|Plateforme d.ordinateur virtuel'
+}
+
 function Test-SettingsOutdated([string]$installed, [string]$repo) {
     if (-not $repo) { return $false }
     return $installed -ne $repo
@@ -73,7 +79,7 @@ if (-not $Lang) {
     if ((Get-UICulture).TwoLetterISOLanguageName -eq 'fr') { $Lang = 'fr' }
     $langFile = Join-Path $WorkDir 'lang.txt'
     if (Test-Path $langFile) {
-        $v = [string](Get-Content $langFile -TotalCount 1)
+        $v = "$(Get-Content $langFile -TotalCount 1)"
         if (@('fr', 'en') -contains $v.Trim()) { $Lang = $v.Trim() }
     }
 }
@@ -106,6 +112,19 @@ function Test-Distro {
     foreach ($n in @($names)) { if ((([string]$n) -replace "`0", '').Trim() -eq $Distro) { return $true } }
     return $false
 }
+# Hint only (cheap): a running hypervisor means virtualization works; `setup` reads the
+# real WSL error (Test-VirtualizationError).
+function Test-Hypervisor {
+    try { return [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).HypervisorPresent } catch { return $true }
+}
+function Exit-IfVirtualizationOff($out) {
+    $text = Get-Tail $out
+    if (Test-VirtualizationError $text) {
+        Exit-Error 'Virtualisation desactivee : WSL 2 ne peut pas demarrer. Activer la virtualisation du processeur dans le BIOS/UEFI (Intel VT-x, ou AMD-V / SVM), puis la fonctionnalite Windows "Plateforme de machine virtuelle", redemarrer et recommencer.' `
+                   'Virtualization is off: WSL 2 cannot start. Turn on the processor''s virtualization in the BIOS/UEFI (Intel VT-x, or AMD-V / SVM), then the Windows feature "Virtual Machine Platform", restart and try again.' `
+                   @{ detail = $text; virtualization = $false }
+    }
+}
 function Test-Usbipd { return [bool](Get-Command usbipd -ErrorAction SilentlyContinue) }
 
 # Runs a bash script as root in CtrlZ (see Get-BashRunner).
@@ -134,7 +153,7 @@ function Get-Device([string]$id) {
 
 function Read-FirstLine([string]$path) {
     if (-not (Test-Path -LiteralPath $path)) { return '' }
-    return ([string](Get-Content -LiteralPath $path -TotalCount 1)).Trim()
+    return "$(Get-Content -LiteralPath $path -TotalCount 1)".Trim()
 }
 
 # --- Commands ------------------------------------------------------------------------
@@ -153,6 +172,7 @@ try {
             Exit-Ok ([ordered]@{
                 automount_off         = Test-AutoMountOff $noAuto
                 wsl                   = $wsl
+                virtualization        = Test-Hypervisor
                 distro                = $distro
                 usbipd                = Test-Usbipd
                 settings_version      = $installed
@@ -169,6 +189,7 @@ try {
             if (-not (Test-Distro)) {
                 $out = & wsl.exe --install Debian --name $Distro --no-launch 2>&1
                 if ($LASTEXITCODE -ne 0 -or -not (Test-Distro)) {
+                    Exit-IfVirtualizationOff $out
                     Exit-Error "Creation de la distribution $Distro impossible. WSL 2.4 ou plus est necessaire (option --name) : lancer cette commande en administrateur, puis recommencer." `
                                "Could not create the $Distro distribution. WSL 2.4 or later is needed (--name option): run this command as administrator, then try again." `
                                @{ detail = (Get-Tail $out); admin_command = 'wsl --update' }
@@ -180,10 +201,11 @@ try {
             if (Test-Path -LiteralPath $local) {
                 $script = [IO.File]::ReadAllText($local)
             } else {
-                $script = "set -e`n[ -d /opt/ctrl-z/repo/.git ] || { apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y git && git clone $RepoUrl /opt/ctrl-z/repo; }`nbash /opt/ctrl-z/repo/bench/setup-wsl.sh`n"
+                $script = "set -e`n[ -d /opt/ctrl-z/repo/.git ] || { apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y git && git clone $RepoUrl /opt/ctrl-z/repo; }`ngit -C /opt/ctrl-z/repo pull --ff-only`nbash /opt/ctrl-z/repo/bench/setup-wsl.sh`n"
             }
             $out = Invoke-InDistro $script
             if ($LASTEXITCODE -ne 0) {
+                Exit-IfVirtualizationOff $out
                 Exit-Error "La preparation de $Distro a echoue." "Preparing $Distro failed." @{ detail = (Get-Tail $out) }
             }
             Exit-Ok @{ ok = $true }

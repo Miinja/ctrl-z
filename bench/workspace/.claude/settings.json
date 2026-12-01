@@ -23,14 +23,15 @@
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e grep *)",
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e find *)",
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e file *)",
-      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e jpeginfo *)",
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e pdfinfo *)",
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e 7z t *)",
-      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e rifiuti-vista *)",
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e vshadowinfo *)",
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e hashdeep *)",
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e /usr/local/bin/ctrlz plan *)",
-      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e ddrescuelog *)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e ddrescuelog -t *)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e sleep infinity)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e cat /opt/ctrl-z/repo/config/bench/CLAUDE.fr.md)",
+      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e cat /opt/ctrl-z/repo/config/bench/CLAUDE.en.md)",
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e dmesg *)"
     ],
     "deny": [
@@ -98,6 +99,7 @@
       "Bash(*smartctl*--offlineauto*)",
       "Bash(*smartctl*--saveauto*)",
       "Bash(*smartctl*--abort*)",
+      "Bash(*ddrescuelog -t* -*)",
       "Bash(*>*)"
     ]
   },
