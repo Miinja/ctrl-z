@@ -310,7 +310,7 @@ echo '<chemin Windows du dossier>' > "$USERPROFILE/Ctrl-Z/current-job.txt"
 ```
 
 (`D:\Ctrl-Z\<AAAA-MM-JJ>_<nom>`, ou
-`\wsl.localhost\CtrlZ\mnt\ctrlz\dest\Ctrl-Z\<AAAA-MM-JJ>_<nom>` pour un disque sur un
+`\\wsl.localhost\CtrlZ\mnt\ctrlz\dest\Ctrl-Z\<AAAA-MM-JJ>_<nom>` pour un disque sur un
 dock).
 
 ### 4. Objectif, état du disque, méthode
