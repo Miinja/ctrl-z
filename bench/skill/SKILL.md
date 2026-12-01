@@ -19,8 +19,8 @@ description: Récupération de données à l'atelier et diagnostic Windows sur l
      `wsl.exe -d CtrlZ -u root -e <tool> …` (arguments holding `$ { } ( ) ; @ #` in single
      quotes). Anything else: the first line
      `$OutputEncoding = [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)`, then
-     a here-string `@'` … `'@` ending with a `#` line, piped:
-     `'@ | wsl.exe -d CtrlZ -u root -- bash -s`.
+     a here-string `(@'` … `'@)` ending with a `#` line, piped:
+     ``'@) -replace "`r" | wsl.exe -d CtrlZ -u root -- bash -s``.
    - Never `wsl … -- <command>` otherwise.
 3. **Checks**: run, with Bash,
    `powershell -NoProfile -ExecutionPolicy Bypass -File "$USERPROFILE\Ctrl-Z\ctrlz.ps1" check`,

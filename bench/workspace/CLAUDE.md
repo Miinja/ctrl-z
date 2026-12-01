@@ -25,12 +25,12 @@ Règles de ce poste, valables même hors de `/ctrlz` / Rules of this PC, even ou
 - PowerShell : `$env:USERPROFILE`. Un seul outil Linux : `wsl.exe -d CtrlZ -u root -e
   <outil> …` (arguments avec `$ { } ( ) ; @ #` entre guillemets simples). Tout le reste :
   `$OutputEncoding = [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)`, puis
-  une chaîne `@'` … `'@` finie par une ligne `#`, envoyée par
-  `'@ | wsl.exe -d CtrlZ -u root -- bash -s`. / PowerShell: `$env:USERPROFILE`. A single
-  Linux tool: `wsl.exe -d CtrlZ -u root -e <tool> …` (arguments holding
-  `$ { } ( ) ; @ #` in single quotes). Everything else: that `$OutputEncoding` line, then
-  a here-string `@'` … `'@` ending with a `#` line, piped:
-  `'@ | wsl.exe -d CtrlZ -u root -- bash -s`.
+  une chaîne `(@'` … `'@)` finie par une ligne `#`, envoyée par
+  ``'@) -replace "`r" | wsl.exe -d CtrlZ -u root -- bash -s``. / PowerShell:
+  `$env:USERPROFILE`. A single Linux tool: `wsl.exe -d CtrlZ -u root -e <tool> …`
+  (arguments holding `$ { } ( ) ; @ #` in single quotes). Everything else: that
+  `$OutputEncoding` line, then a here-string `(@'` … `'@)` ending with a `#` line, piped:
+  ``'@) -replace "`r" | wsl.exe -d CtrlZ -u root -- bash -s``.
 - Jamais `wsl … -- <commande>` autrement. / Never `wsl … -- <command>` otherwise.
 - Ne modifie jamais `.claude/settings.json`, `log-command.ps1` ni `settings-version`, et
   ne contourne jamais un refus (script, encodage, autre outil). / Never edit

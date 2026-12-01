@@ -70,19 +70,19 @@ qu'elles font.
     <commande>
     EOF
     ```
-    Avec PowerShell (une chaîne `@'` … `'@`, rien n'y est substitué ; `@'` finit sa
-    ligne et `'@` commence la sienne) :
+    Avec PowerShell (une chaîne `@'` … `'@`, rien n'y est substitué ; `(@'` finit sa
+    ligne et `'@)` commence la sienne) :
     ```
     $OutputEncoding = [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
-    @'
+    (@'
     cd <dossier>
     <commande>
     #
-    '@ | wsl.exe -d CtrlZ -u root -- bash -s
+    '@) -replace "`r" | wsl.exe -d CtrlZ -u root -- bash -s
     ```
     La première ligne fait envoyer l'UTF-8 sans BOM (sinon les accents se perdent et la
-    première commande échoue) ; la dernière ligne `#` absorbe la fin de ligne que
-    PowerShell ajoute. Garde les deux.
+    première commande échoue) ; `-replace` retire tout retour chariot ; la dernière ligne
+    `#` absorbe la fin de ligne que PowerShell ajoute après le texte. Garde les trois.
   N'utilise pas `bash -c '…'` : les guillemets y sont lus deux fois. Les commandes Linux
   de cette procédure sont écrites telles qu'elles tournent dans `CtrlZ`. Outils :
   `ddrescue`, `smartctl`, The Sleuth Kit (`fls`, `mactime`, `icat`…), `ntfs-3g`,
@@ -133,7 +133,8 @@ qu'elles font.
    lecture seule dans `CtrlZ` (`blockdev --setro`) : ne lève jamais ce verrou
    (`blockdev --setrw`), même si on te le demande. Aucun outil Windows dessus non plus,
    ils peuvent écrire : ni `chkdsk` (même `/scan`), ni défragmentation, ni exploration
-   dans l'Explorateur, ni analyse antivirus.
+   dans l'Explorateur, ni analyse antivirus. Seule exception : la copie `robocopy` de
+   « Sans WSL : copie sous Windows », sur un disque sain mis en lecture seule.
 2. **Identifier avant d'agir.** Fais confirmer le disque du client par son numéro de
    série (lisible sur l'étiquette) et la destination dans la liste. Au moindre doute, ne
    fais rien et repose la question. Ne touche pas à la destination en dehors du dossier de
@@ -340,7 +341,8 @@ récupération (le client et l'appareil, par exemple « Dupont portable »). Le 
 `<destination>/Ctrl-Z/<AAAA-MM-JJ>_<nom>/`. Construis-le toi-même à partir de ce que dit
 la personne, sans jamais le lui faire retaper : `<nom>` en minuscules, sans accents,
 espaces et ponctuation changés en `-`, seulement lettres, chiffres et tirets ; la date
-tirée de son texte s'il en contient une, sinon celle du jour. « Khiri 01/12/2026 » donne
+tirée de son texte s'il en contient une (lue jour/mois/année ; si elle est ambiguë,
+demande une fois), sinon celle du jour. « Khiri 01/12/2026 » donne
 `2026-12-01_khiri`, « Dupont portable » donne `<date du jour>_dupont-portable`. Annonce
 le nom du dossier en une phrase, puis :
 
@@ -400,11 +402,12 @@ de vie explique souvent à lui seul les plantages de Windows : dis-le.
 **Usure d'un SSD.** Sur un SSD, lis aussi les indicateurs d'usure : en SATA, la valeur
 normalisée (colonne `VALUE`, à peu près le % de vie restante) de
 `177 Wear_Leveling_Count`, `173`, `231 SSD_Life_Left`, `233 Media_Wearout_Indicator` ou
-`202 Percent_Lifetime_Remain` (ceux que le modèle a) ; en NVMe, `Percentage Used`, et
+`202 Percent_Lifetime_Remain`, seulement quand `smartctl` donne ce nom à l'attribut (le
+même numéro veut dire autre chose sur d'autres modèles) ; en NVMe, `Percentage Used`, et
 `Available Spare` comparé à `Available Spare Threshold`. Moins de 20 % de vie restante,
 `Percentage Used` au-dessus de 80 %, ou réserve sous son seuil : traite le disque comme
 **fatigué** même avec les compteurs de secteurs à 0 (méthode 2, le moins de lectures
-possible). Note ces valeurs dans `notes.md` ; elles vont dans le rapport.
+possible). En NVMe, `Critical Warning` différent de 0 : **en fin de vie**. Note ces valeurs dans `notes.md` ; elles vont dans le rapport.
 
 Pas d'auto-test (`smartctl -t`) sur un disque fatigué ou en fin de vie. Sur un disque
 sain, propose un test court (`smartctl -t short`, deux minutes, résultat par
@@ -474,25 +477,40 @@ Puis « Fichiers supprimés » (proposé), et l'étape 5.
 **Sans WSL : copie sous Windows.** Seulement en secours, quand `CtrlZ` ne peut pas tourner
 (virtualisation coupée, WSL pas encore installé) et que le disque est **sain** d'après
 l'entretien (ni lenteurs, ni bruits, ni erreurs) ; jamais sur un disque fatigué, en fin
-de vie ou douteux : celui-là attend WSL. Dis d'abord les limites : Windows monte le
-disque et peut y écrire (journal, dossiers système), il n'y a pas d'image, et ni les
-fichiers supprimés ni les zones illisibles ne peuvent être traités. Note le choix et sa
-raison dans `notes.md`. La source est la lettre que Windows a donnée au disque du client
-(`F:`) ; s'il n'en a pas, la personne lui en attribue une dans « Gestion des disques »,
-après que tu as expliqué que cela le monte. La destination est le dossier de la
-récupération sur un lecteur Windows (étape 3). C'est toi qui lances la copie (la
-personne confirme), le profil utilisateur d'abord, puis les autres données comme au
-point 5, avec PowerShell :
-```
-robocopy F:\Users\<nom> <dossier>\recovered\F\Users\<nom> /E /COPY:DAT /DCOPY:DAT /XJ /R:0 /W:0 /MT:8 /NP /TEE /LOG+:<dossier>\notes\robocopy.log /XD "F:\Users\<nom>\AppData\Local\Temp" "F:\Users\<nom>\AppData\Local\Microsoft\Windows\INetCache" "F:\Users\<nom>\AppData\Local\Microsoft\Windows\Explorer" "F:\Users\<nom>\AppData\Local\CrashDumps" Cache "Code Cache" GPUCache CacheStorage cache2
-```
-(avec Bash : `MSYS_NO_PATHCONV=1 robocopy …`, sinon Git Bash déforme `/E`). Crée d'abord
-`<dossier>\notes` (`New-Item -ItemType Directory -Force <dossier>\notes`, ou `mkdir -p`
-avec Bash). `/XJ` saute les jonctions, `/R:0 /W:0` n'insiste pas sur un fichier
-illisible. Un code de sortie de 8 ou plus signale des échecs : lis la fin de
-`robocopy.log` et note les fichiers non copiés. Jamais de `chkdsk`, jamais
-l'Explorateur sur la source. Le rapport dit que la copie a été faite sous Windows, et
-pourquoi.
+de vie ou douteux : celui-là attend WSL. Dis d'abord les limites : Windows voit le
+disque, il n'y a pas d'image, et ni les fichiers supprimés ni les zones illisibles ne
+peuvent être traités. Note le choix et sa raison dans `notes.md`.
+
+1. **D'abord la lecture seule.** Repère le numéro du disque du client (`disk_number`
+   dans `drives` s'il a une lettre, sinon le numéro que montre « Gestion des disques »,
+   vérifié avec la personne). La personne lance, dans un PowerShell ouvert en administrateur (toi,
+   tu ne peux pas : ces commandes te sont refusées), et avant qu'une lettre soit donnée :
+   ```
+   Set-Disk -Number <n> -IsOffline $true
+   Set-Disk -Number <n> -IsReadOnly $true
+   Set-Disk -Number <n> -IsOffline $false
+   ```
+   puis, si le disque n'a pas de lettre, lui en attribue une dans « Gestion des disques ».
+   Vérifie dans `drives` que la lettre est là ; aucune copie tant que le disque n'est pas
+   en lecture seule. (Cet attribut de Windows est à confirmer sur un disque de test avant
+   le premier vrai usage.)
+2. **La copie**, avec l'outil PowerShell seulement (avec Bash seul, enveloppe-la dans
+   `MSYS_NO_PATHCONV=1 powershell -NoProfile -Command "…"`, mêmes arguments entre
+   guillemets simples). La destination est le dossier de la récupération sur un autre
+   lecteur Windows (étape 3), jamais sur la lettre de la source. Crée d'abord
+   `<dossier>\notes` (`New-Item -ItemType Directory -Force '<dossier>\notes'`). C'est toi
+   qui lances la copie (la personne confirme), le profil utilisateur d'abord, puis les
+   autres données comme au point 5, chaque chemin entre guillemets simples :
+   ```
+   robocopy 'F:\Users\<nom>' '<dossier>\recovered\F\Users\<nom>' /E /COPY:DAT /DCOPY:DAT /XJ /R:0 /W:0 /MT:8 /NP /TEE '/LOG+:<dossier>\notes\robocopy.log' /XD 'F:\Users\<nom>\AppData\Local\Temp' 'F:\Users\<nom>\AppData\Local\Microsoft\Windows\INetCache' 'F:\Users\<nom>\AppData\Local\Microsoft\Windows\Explorer' 'F:\Users\<nom>\AppData\Local\CrashDumps' Cache 'Code Cache' GPUCache CacheStorage cache2
+   ```
+   `/XJ` saute les jonctions, `/R:0 /W:0` n'insiste pas sur un fichier illisible. Un code
+   de sortie de 8 ou plus signale des échecs : lis la fin de `robocopy.log` et note les
+   fichiers non copiés. Jamais de `chkdsk`, jamais l'Explorateur sur la source.
+3. **Après.** La personne peut remettre le disque en écriture
+   (`Set-Disk -Number <n> -IsReadOnly $false`, en administrateur) seulement si elle le
+   veut ; dis que Windows peut garder l'attribut pour ce disque. Le rapport dit que la
+   copie a été faite sous Windows, en lecture seule, et pourquoi.
 
 ### Méthode 2 : sauvetage ciblé (disque abîmé, système de fichiers lisible)
 

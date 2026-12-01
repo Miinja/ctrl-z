@@ -223,7 +223,8 @@ versions, Sleuth Kit, PhotoRec) is always offered.
   (`winget install --exact dorssel.usbipd-win`).
 - [Git for Windows](https://git-scm.com/download/win), recommended but not required: it
   gives Claude Code its Bash tool; without it Claude uses its PowerShell tool, which the
-  procedure and the guard-rails also cover. If neither can run a command, `/ctrlz` stops
+  procedure and the guard-rails also cover (a recent Claude Code is needed: the command
+  log hook declares `"shell": "powershell"`). If neither can run a command, `/ctrlz` stops
   at the very start and says what to do.
 - The Claude desktop app with its Code tab (or Claude Code on the command line) and a
   Claude account.

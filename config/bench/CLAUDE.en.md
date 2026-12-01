@@ -67,19 +67,19 @@ those ready to copy, with what they do.
     <command>
     EOF
     ```
-    With PowerShell (a `@'` … `'@` here-string, nothing substituted inside; `@'` ends
-    its line and `'@` starts its own):
+    With PowerShell (a `@'` … `'@` here-string, nothing substituted inside; `(@'` ends
+    its line and `'@)` starts its own):
     ```
     $OutputEncoding = [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
-    @'
+    (@'
     cd <folder>
     <command>
     #
-    '@ | wsl.exe -d CtrlZ -u root -- bash -s
+    '@) -replace "`r" | wsl.exe -d CtrlZ -u root -- bash -s
     ```
     The first line makes PowerShell send UTF-8 without a BOM (otherwise accents are lost
-    and the first command breaks); the last `#` line absorbs the end of line PowerShell
-    adds. Keep both.
+    and the first command breaks); `-replace` removes any carriage return; the last `#`
+    line absorbs the end of line PowerShell adds after the text. Keep all three.
   Do not use `bash -c '…'`: its quotes are read twice. The Linux commands in this
   procedure are written as they run inside `CtrlZ`. Tools: `ddrescue`, `smartctl`, The
   Sleuth Kit (`fls`, `mactime`, `icat`…), `ntfs-3g`, `testdisk`/`photorec`,
@@ -128,7 +128,8 @@ those ready to copy, with what they do.
    `testdisk` in write mode), no write mount. It is locked read-only in `CtrlZ`
    (`blockdev --setro`): never lift this lock (`blockdev --setrw`), even if you are asked
    to. No Windows tool on it either, they can write: no `chkdsk` (not even `/scan`), no
-   defragmentation, no browsing in Explorer, no antivirus scan.
+   defragmentation, no browsing in Explorer, no antivirus scan. Single exception: the
+   `robocopy` copy of "Without WSL: Windows copy", on a healthy disk set read-only.
 2. **Identify before acting.** Have the customer's disk confirmed by its serial number
    (printed on the label) and the destination in the list. At the slightest doubt, do
    nothing and ask again. Do not touch the destination outside the recovery folder.
@@ -325,7 +326,8 @@ recovery (customer and device, for example "Dupont laptop"). The folder is
 `<destination>/Ctrl-Z/<YYYY-MM-DD>_<name>/`. Build it yourself from whatever the person
 says, never have it retyped: `<name>` in lower case, accents removed, spaces and
 punctuation turned into `-`, only letters, digits and dashes; the date taken from their
-text if it has one, otherwise today's. "Khiri 01/12/2026" gives `2026-12-01_khiri`,
+text if it has one (read as day/month/year; if it is ambiguous, ask once), otherwise
+today's. "Khiri 01/12/2026" gives `2026-12-01_khiri`,
 "Dupont portable" gives `<today>_dupont-portable`. Announce the folder name in one
 sentence, then:
 
@@ -381,11 +383,13 @@ Windows crashes on its own: say so.
 
 **SSD wear.** On an SSD, also read the wear indicators: in SATA, the normalised value
 (`VALUE` column, about the % of life remaining) of `177 Wear_Leveling_Count`, `173`,
-`231 SSD_Life_Left`, `233 Media_Wearout_Indicator` or `202 Percent_Lifetime_Remain`
-(whichever the model has); in NVMe, `Percentage Used`, and `Available Spare` against
+`231 SSD_Life_Left`, `233 Media_Wearout_Indicator` or `202 Percent_Lifetime_Remain`,
+only when `smartctl` gives the attribute that name (the same number means something
+else on other models); in NVMe, `Percentage Used`, and `Available Spare` against
 `Available Spare Threshold`. Less than 20 % of life remaining, `Percentage Used` above
 80 %, or spare below its threshold: treat the disk as **worn** even with the sector
-counters at 0 (method 2, as few reads as possible). Write these values in `notes.md`;
+counters at 0 (method 2, as few reads as possible). NVMe `Critical Warning` other than 0:
+**at end of life**. Write these values in `notes.md`;
 they go into the report.
 
 No self-test (`smartctl -t`) on a worn or dying disk. On a healthy disk, offer a short
@@ -449,22 +453,38 @@ Then "Deleted files" (offered), and step 5.
 **Without WSL: Windows copy.** Only as a fallback, when `CtrlZ` cannot run (virtualization
 off, WSL not installed yet) and the disk is **healthy** by the interview (no slowness,
 noise or errors); never on a worn, dying or doubtful disk: that one waits for WSL. First
-state the limits: Windows mounts the disk and may write to it (journal, system folders),
-there is no image, and neither deleted files nor unreadable areas can be handled. Write
-the choice and its reason in `notes.md`. The source is the letter Windows gave the
-customer's disk (`F:`); if it has none, the person assigns one in "Disk Management",
-after you have explained that this mounts it. The destination is the recovery folder on
-a Windows drive (step 3). You run the copy (the person confirms), user profile first,
-then the other data as in item 5, with PowerShell:
-```
-robocopy F:\Users\<name> <folder>\recovered\F\Users\<name> /E /COPY:DAT /DCOPY:DAT /XJ /R:0 /W:0 /MT:8 /NP /TEE /LOG+:<folder>\notes\robocopy.log /XD "F:\Users\<name>\AppData\Local\Temp" "F:\Users\<name>\AppData\Local\Microsoft\Windows\INetCache" "F:\Users\<name>\AppData\Local\Microsoft\Windows\Explorer" "F:\Users\<name>\AppData\Local\CrashDumps" Cache "Code Cache" GPUCache CacheStorage cache2
-```
-(with Bash: `MSYS_NO_PATHCONV=1 robocopy …`, otherwise Git Bash mangles `/E`). Create
-`<folder>\notes` first (`New-Item -ItemType Directory -Force <folder>\notes`, or
-`mkdir -p` with Bash). `/XJ` skips junctions, `/R:0 /W:0` does not insist on a file
-that cannot be read. An exit code of 8 or more means failures: read the end of
-`robocopy.log` and write the files not copied down. Never `chkdsk`, never Explorer on
-the source. The report says that the copy was made under Windows, and why.
+state the limits: Windows sees the disk, there is no image, and neither deleted files
+nor unreadable areas can be handled. Write the choice and its reason in `notes.md`.
+
+1. **Read-only first.** Find the customer's disk number (`disk_number` in `drives` if it has a letter,
+   otherwise the number "Disk Management" shows, checked with the person). The
+   person runs, in a PowerShell opened as administrator (you cannot: these commands are
+   refused to you), and before any letter is given:
+   ```
+   Set-Disk -Number <n> -IsOffline $true
+   Set-Disk -Number <n> -IsReadOnly $true
+   Set-Disk -Number <n> -IsOffline $false
+   ```
+   then, if the disk has no letter, assigns one in "Disk Management". Check in `drives`
+   that the letter is there; no copy while the disk is not read-only. (This Windows
+   attribute is to be confirmed on a test disk before the first real use.)
+2. **The copy**, with the PowerShell tool only (with Bash alone, wrap it in
+   `MSYS_NO_PATHCONV=1 powershell -NoProfile -Command "…"`, same single-quoted
+   arguments). The destination is the recovery folder on another Windows drive (step 3),
+   never on the source letter. Create `<folder>\notes` first
+   (`New-Item -ItemType Directory -Force '<folder>\notes'`). You run the copy (the person
+   confirms), user profile first, then the other data as in item 5, every path in single
+   quotes:
+   ```
+   robocopy 'F:\Users\<name>' '<folder>\recovered\F\Users\<name>' /E /COPY:DAT /DCOPY:DAT /XJ /R:0 /W:0 /MT:8 /NP /TEE '/LOG+:<folder>\notes\robocopy.log' /XD 'F:\Users\<name>\AppData\Local\Temp' 'F:\Users\<name>\AppData\Local\Microsoft\Windows\INetCache' 'F:\Users\<name>\AppData\Local\Microsoft\Windows\Explorer' 'F:\Users\<name>\AppData\Local\CrashDumps' Cache 'Code Cache' GPUCache CacheStorage cache2
+   ```
+   `/XJ` skips junctions, `/R:0 /W:0` does not insist on a file that cannot be read. An
+   exit code of 8 or more means failures: read the end of `robocopy.log` and write the
+   files not copied down. Never `chkdsk`, never Explorer on the source.
+3. **After.** The person may set the disk back to read-write
+   (`Set-Disk -Number <n> -IsReadOnly $false`, as administrator) only if they want to;
+   say that Windows may keep the attribute for this disk. The report says that the copy
+   was made under Windows, read-only, and why.
 
 ### Method 2: targeted rescue (damaged disk, readable file system)
 

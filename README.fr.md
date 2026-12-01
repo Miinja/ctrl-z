@@ -230,7 +230,8 @@ récupérés (s'ouvrent-ils ?), rapport précis. La recherche des fichiers suppr
   (`winget install --exact dorssel.usbipd-win`).
 - [Git for Windows](https://git-scm.com/download/win), recommandé mais pas obligatoire :
   il donne à Claude Code son outil Bash ; sans lui, Claude passe par son outil PowerShell,
-  que la procédure et les garde-fous couvrent aussi. Si aucun des deux ne peut lancer de
+  que la procédure et les garde-fous couvrent aussi (il faut un Claude Code récent : le
+  crochet du journal déclare `"shell": "powershell"`). Si aucun des deux ne peut lancer de
   commande, `/ctrlz` s'arrête dès le début et dit quoi faire.
 - L'application Claude pour bureau, avec son onglet Code (ou Claude Code en ligne de
   commande) et un compte Claude.

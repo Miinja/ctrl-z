@@ -58,7 +58,7 @@ def to_ps(c):
         return PP + c[len(PS):]
     m = re.fullmatch(r"wsl -d CtrlZ -u root -- bash -s <<'EOF'\n(.*)\nEOF", c, re.S)
     if m:
-        return ENC + "@'\n" + m.group(1) + "\n#\n'@ | wsl.exe -d CtrlZ -u root -- bash -s"
+        return ENC + "(@'\n" + m.group(1) + "\n#\n'@) -replace \"`r\" | wsl.exe -d CtrlZ -u root -- bash -s"
     if '$USERPROFILE' in c:
         return None
     c = c.removeprefix('MSYS_NO_PATHCONV=1 ')
@@ -153,9 +153,19 @@ SAMPLES = {
         # Windows tools that can write to a customer's disk, and the person's admin commands.
         'chkdsk F: /scan', 'defrag F: /A', 'usbipd bind --busid 2-3',
         'powershell -Command Format-Volume -DriveLetter F',
+        # The lock is lifted by no combination of allowed words.
+        W + 'blockdev --getro --setrw /dev/sdb', W + 'blockdev --setro /dev/sdb --setrw',
+        W + 'hdparm -r0 /dev/sdb', W + 'hdparm -r 0 /dev/sdb', W + 'dmesg -c', W + 'dmesg --clear',
+        'format F: /Q', 'cmd /c format F:', 'format.com F:', 'FORMAT F:', 'label F: x', 'label.exe F:',
+        'fsutil dirty set F:', 'cipher /w:F:', 'sdelete F:', 'vssadmin delete shadows /all',
+        'manage-bde -unlock F: -RecoveryPassword x', 'CHKDSK F:', 'DISKPART', 'FSUTIL x',
+        'powershell -Command Set-Volume -DriveLetter F', 'powershell -Command Mount-DiskImage x',
     ],
 }
-SAMPLES['ask'] += [r'MSYS_NO_PATHCONV=1 robocopy F:\Users\a D:\Ctrl-Z\x\recovered /E /R:0 /W:0']
+SAMPLES['ask'] += ["MSYS_NO_PATHCONV=1 powershell -NoProfile -Command \"robocopy 'F:\\Users\\a' 'D:\\x' /E\""]
+SAMPLES['allow'].append(W + 'lsblk -o NAME,SIZE,FSTYPE,LABEL /dev/sdb')
+SAMPLES['prompt'] += [
+                      'powershell -NoProfile -ExecutionPolicy Bypass -File "C:\\evil\\ctrlz.ps1" check']
 # PowerShell-only samples.
 PS_SAMPLES = {
     'allow': [PP + 'check', 'wsl -d CtrlZ -u root -e lsblk', 'wsl.exe --status',
@@ -176,8 +186,14 @@ PS_SAMPLES = {
         'Set-Disk -Number 2 -IsReadOnly $false', 'diskpart', 'Optimize-Volume -DriveLetter F',
         'Start-MpScan -ScanPath F:\\', 'Remove-Partition -DiskNumber 2', 'mountvol F: /D',
         'usbipd bind --busid 2-3', WP + 'MKFS.ntfs /dev/sdb1', WP + 'Blockdev --SetRW /dev/sdb',
+        WP + 'blockdev --getro --setrw /dev/sdb', 'Set-PhysicalDisk x', 'Mount-VHD x',
+        'Unlock-BitLocker -MountPoint F: -RecoveryPassword x', 'Format F:', 'Label F: x',
     ],
 }
+PS_SAMPLES['ask'] += ['Get-Date | Tee-Object x', 'Get-Date | Export-Csv x', 'Set-Item x y',
+                      ENC + "(@'\ncd /mnt/x\nls\n#\n'@) -replace \"`r\" | wsl.exe -d CtrlZ -u root -- bash -s"]
+PS_SAMPLES['prompt'] = ['& "C:\\evil\\ctrlz.ps1" check', 'Get-Date -Format yyyy', 'Format-Table',
+                        'powershell -NoProfile -ExecutionPolicy Bypass -File "C:\\evil\\ctrlz.ps1" check']
 # Where the PowerShell form of a Bash sample is decided differently, on purpose.
 PS_EXPECT = {
     'tail -n 30': 'prompt',  # no tail in PowerShell; Claude reads files with its file tools
@@ -202,14 +218,14 @@ for want, commands in PS_SAMPLES.items():
 
 # 3. Procedure code blocks: nothing denied except the commands the person runs herself
 # (BitLocker window, repairs typed in the customer's PC's recovery prompt).
-PERSON = ('chkdsk', 'sfc ', 'DISM ', 'bcdboot', 'bcdedit')
+PERSON = ('chkdsk', 'sfc ', 'DISM ', 'bcdboot', 'bcdedit', 'Set-Disk')
 PS_LINE = ('wsl.exe', '& ', "'@", '$OutputEncoding', 'robocopy', 'Set-Content', 'Clear-Content', 'New-Item')
 for lang in ('fr', 'en'):
     text = (ROOT / f'config/bench/CLAUDE.{lang}.md').read_text(encoding='utf-8')
     for block in re.findall(r'```\n(.*?)```', text, re.S):
         for line in block.splitlines():
             line = line.strip()
-            if not line or line in ("@'", '#') or 'bitlocker-open' in line or line.startswith(PERSON):
+            if not line or line in ("@'", "(@'", '#') or 'bitlocker-open' in line or line.startswith(PERSON):
                 continue
             if line.startswith(PS_LINE):
                 got = decide(line, 'PowerShell')
