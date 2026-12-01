@@ -235,10 +235,13 @@ récupérés (s'ouvrent-ils ?), rapport précis. La recherche des fichiers suppr
   une fois `mountvol /R` pour oublier les lettres déjà mémorisées. Ainsi Windows ne monte
   jamais le disque du client.
 
-`/ctrlz` contrôle tout cela à chaque démarrage et installe ce qu'il peut, après votre
-accord : la distribution WSL et ses outils automatiquement ; usbipd-win et WSL avec des
-droits d'administrateur (il vous donne la commande) ; la virtualisation, uniquement dans
-le BIOS/UEFI.
+À chaque démarrage, `/ctrlz` contrôle le montage automatique de Windows, WSL, la
+distribution `CtrlZ`, usbipd-win et la version des garde-fous du dossier. La
+virtualisation n'est pas contrôlée d'avance : elle est diagnostiquée quand la préparation
+de WSL échoue (`HCS_E_HYPERV_NOT_INSTALLED`). Ce qui manque est installé après votre
+accord : la distribution et ses outils automatiquement ; usbipd-win et WSL avec des droits
+d'administrateur (la commande vous est donnée) ; la virtualisation, uniquement dans le
+BIOS/UEFI.
 
 ### Installation
 
@@ -251,13 +254,13 @@ travail, avec les garde-fous de Claude). Relancez-le pour mettre à jour ces gar
 Ouvrez le dossier `Ctrl-Z` dans l'onglet Code, acceptez la demande de confiance dans le
 dossier la première fois, puis tapez `/ctrlz`. Cinq étapes :
 
-1. **Contrôles** du poste (prérequis ci-dessus, montage automatique).
+1. **Contrôles** du poste, puis un court entretien avant de brancher le disque.
 2. **Le disque du client** : vous le choisissez dans la liste ; il est confié à WSL et
    verrouillé en lecture seule.
 3. **La destination** et le nom du dossier de récupération.
-4. **SMART**, puis la méthode standard qui convient (ci-dessous).
-5. **Récupération**, fichiers supprimés, contrôle de qualité, rapport, et le dock rendu à
-   Windows.
+4. **SMART**, puis la méthode standard qui convient (ci-dessous) : récupération, avec la
+   recherche des fichiers supprimés toujours proposée.
+5. **Contrôle de qualité** des fichiers récupérés, rapport, et le dock rendu à Windows.
 
 Les trois méthodes standard :
 
@@ -268,8 +271,8 @@ Les trois méthodes standard :
 | Disque illisible | Clonage complet avec `ddrescue`, puis TestDisk, Sleuth Kit, PhotoRec |
 
 Spécifique au poste : Windows ne monte jamais le disque (montage automatique désactivé) ;
-le verrou en lecture seule est posé dans WSL ; les garde-fous du dossier bloquent les
-commandes destructrices ; la clé BitLocker se saisit dans une fenêtre séparée, jamais
+le verrou en lecture seule est posé dans WSL ; les garde-fous du dossier sont faits pour
+bloquer les commandes destructrices ; la clé BitLocker se saisit dans une fenêtre séparée, jamais
 dans la conversation.
 
 ## Sécurité
@@ -355,7 +358,7 @@ toujours la dernière release.
 - [x] Sauvetage par priorités — tests unitaires, et un sauvetage complet sur image NTFS à chaque push : copie partielle montée en lecture seule, fichiers visés vérifiés par SHA-256, caches jamais lus, MFT abîmée et zones illisibles gérées
 - [x] Diagnostic Windows — testé sur un faux disque Windows (registre et BCD fabriqués, journaux d'un vrai Windows 11, BitLocker ouvert en lecture seule)
 - [x] Journalisation et envoi au serveur — testés de bout en bout en local
-- [x] /ctrlz au poste — tests du script Windows et de l'installeur sur ce PC ; **jamais essayé sur le poste de l'atelier avec un vrai dock**
+- [x] /ctrlz au poste — tests du script Windows et de l'installeur sur ce PC ; garde-fous vérifiés seulement par `bench/check-guardrails.py`, jamais avec un vrai Claude Code ; **jamais essayé sur le poste de l'atelier avec un vrai dock**
 - [ ] Écriture d'une vraie clé par l'installeur, et premier démarrage sur une vraie clé — **jamais essayés**
 - [ ] Une vraie session Claude sur un vrai disque en panne, en récupération comme en diagnostic — **jamais essayée**
 - [ ] Serveur de journaux et Forgejo — fichiers prêts dans `server/`, à déployer

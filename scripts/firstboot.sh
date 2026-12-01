@@ -19,7 +19,6 @@ CR_LANG="$(cr_lang)"
 # Persistence already active: nothing to do.
 mountpoint -q /etc/ctrl-z && exit 0
 
-EDITION="$(cr_edition)"
 PERSIST_SIZE_MIB="${PERSIST_SIZE_MIB:-16384}"
 
 # --- Boot key ------------------------------------------------------------------------

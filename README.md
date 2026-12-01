@@ -228,9 +228,12 @@ versions, Sleuth Kit, PhotoRec) is always offered.
   to forget drive letters already remembered. That way Windows never mounts the
   customer's disk.
 
-`/ctrlz` checks all of this at every start and installs what it can, after your OK: the
-WSL distribution and its tools automatically; usbipd-win and WSL with administrator
-rights (it gives you the command); virtualization only in the BIOS/UEFI.
+At every start `/ctrlz` checks Windows automount, WSL, the `CtrlZ` distribution,
+usbipd-win and the version of the folder's guard-rails. Virtualization is not checked in
+advance: it is diagnosed when the WSL setup fails (`HCS_E_HYPERV_NOT_INSTALLED`). What is
+missing is installed after your OK: the distribution and its tools automatically;
+usbipd-win and WSL with administrator rights (you are given the command); virtualization
+only in the BIOS/UEFI.
 
 ### Installation
 
@@ -243,12 +246,13 @@ folder, with Claude's guard-rails). Run it again to update the guard-rails.
 Open the `Ctrl-Z` folder in the Code tab, accept the folder trust prompt the first time,
 then type `/ctrlz`. Five steps:
 
-1. **Checks** of the PC (prerequisites above, automount).
+1. **Checks** of the PC, then a short intake interview before the disk is plugged in.
 2. **The customer's disk**: you pick it from the list; it is handed to WSL and locked
    read-only.
 3. **The destination** and the name of the recovery folder.
-4. **SMART**, then the standard method that fits (below).
-5. **Recovery**, deleted files, quality check, report, and the dock given back to Windows.
+4. **SMART**, then the standard method that fits (below): recovery, with the search for
+   deleted files always offered.
+5. **Quality check** of the recovered files, report, and the dock given back to Windows.
 
 The three standard methods:
 
@@ -259,7 +263,7 @@ The three standard methods:
 | Unreadable disk | Full clone with `ddrescue`, then TestDisk, Sleuth Kit, PhotoRec |
 
 Specific to the bench: Windows never mounts the disk (automount off); the read-only lock
-is set in WSL; the folder's guard-rails block destructive commands; the BitLocker key is
+is set in WSL; the folder's guard-rails are meant to block destructive commands; the BitLocker key is
 typed in a separate window, never in the conversation.
 
 ## Safety
@@ -344,7 +348,7 @@ publishes the release. File names are fixed (`ctrl-z-personal.iso`, `ctrl-z-busi
 - [x] Priority rescue — unit tests, and a full rescue on an NTFS image on every push: partial copy mounted read-only, targeted files checked by SHA-256, caches never read, damaged MFT and unreadable areas handled
 - [x] Windows diagnosis — tested on a fake Windows disk (fabricated registry and BCD, event logs from a real Windows 11, BitLocker unlocked read-only)
 - [x] Logging and upload to the server — tested end to end locally
-- [x] /ctrlz at the workshop PC — Windows script and installer tested on this PC; **never tried on the workshop PC with a real dock**
+- [x] /ctrlz at the workshop PC — Windows script and installer tested on this PC; guard-rails checked only by `bench/check-guardrails.py`, never against a real Claude Code; **never tried on the workshop PC with a real dock**
 - [ ] Writing a real key with the installer, and first boot on a real key — **never tried**
 - [ ] A real Claude session on a real failing disk, for recovery or diagnosis — **never tried**
 - [ ] Log server and Forgejo — files ready in `server/`, to be deployed
