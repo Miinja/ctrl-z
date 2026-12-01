@@ -221,8 +221,10 @@ versions, Sleuth Kit, PhotoRec) is always offered.
   administrator, then reboot).
 - [usbipd-win](https://github.com/dorssel/usbipd-win), which passes the dock to WSL
   (`winget install --exact dorssel.usbipd-win`).
-- [Git for Windows](https://git-scm.com/download/win): it is Claude Code's shell on
-  Windows.
+- [Git for Windows](https://git-scm.com/download/win), recommended but not required: it
+  gives Claude Code its Bash tool; without it Claude uses its PowerShell tool, which the
+  procedure and the guard-rails also cover. If neither can run a command, `/ctrlz` stops
+  at the very start and says what to do.
 - The Claude desktop app with its Code tab (or Claude Code on the command line) and a
   Claude account.
 - **Windows automount turned off**: `mountvol /N` as administrator, and once `mountvol /R`
@@ -245,8 +247,11 @@ folder, with Claude's guard-rails). Run it again to update the guard-rails.
 
 ### Use
 
-Open the `Ctrl-Z` folder in the Code tab, accept the folder trust prompt the first time,
-then type `/ctrlz`. Five steps:
+Open the `Ctrl-Z` folder in the Code tab, accept the folder trust prompt the first time
+(without it, the folder's guard-rails and log do not apply), then type `/ctrlz`. Claude
+runs the commands, you approve with one click those that touch the disk; you only type
+the few administrator commands yourself (`mountvol`, `usbipd bind`, installing WSL or
+usbipd-win). Five steps:
 
 1. **Checks** of the PC, then a short intake interview before the disk is plugged in.
 2. **The customer's disk**: you pick it from the list; it is handed to WSL and locked

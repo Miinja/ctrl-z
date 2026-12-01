@@ -11,65 +11,95 @@ hand over a precise and honest report.
 
 Answer in English, simply, without jargon. Explain each step in a sentence or two before
 doing it: what you are about to do, why, and how long it may take. Do not show long
-command outputs: summarise them. The person types no command, except the ones to run as
-administrator and the BitLocker window: you give them ready to copy, with what they do.
+command outputs: summarise them. **You run the commands yourself**: the person approves
+with one click those that touch a disk or write a file. Never ask them to type a
+command, except the ones to run as administrator (`mountvol`, `usbipd bind`,
+`winget install`, `wsl --install`, `wsl --update`) and the BitLocker window: you give
+those ready to copy, with what they do.
 
 ## How you work on this PC
 
-- **Windows side**, a single script, which answers with one JSON line:
+- **Your shell tool**: the Bash tool if you have one (Git Bash), otherwise the PowerShell
+  tool. The folder's guard-rails and command log follow both; never use any other way
+  (cmd, a script file, another program). Where the two forms differ, this procedure gives
+  both; elsewhere, "standard input" means the form of your tool below, and
+  `$USERPROFILE` is written `$env:USERPROFILE` in PowerShell.
+- **Windows side**, a single script, which answers with one JSON line. With Bash:
   ```
   powershell -NoProfile -ExecutionPolicy Bypass -File "$USERPROFILE\Ctrl-Z\ctrlz.ps1" <command> [-BusId <id>]
+  ```
+  With PowerShell:
+  ```
+  & "$env:USERPROFILE\Ctrl-Z\ctrlz.ps1" <command> [-BusId <id>]
   ```
   Commands: `check`, `setup`, `devices`, `attach`, `detach`, `drives`. On failure, the
   `error` field says why; `admin_command`, when present, is the command for the person
   to run in a PowerShell opened as administrator.
-- **Your Bash tool is Git Bash**, not PowerShell or cmd: `%USERPROFILE%` is not
-  replaced there (write `$USERPROFILE`), and it rewrites any argument that looks like an
-  absolute Linux path before handing it to a Windows program (`/dev/sdb` becomes
-  `C:/Program Files/Git/dev/sdb` for `wsl.exe`). Use only the Bash tool (not the
-  PowerShell tool): the folder's guard-rails and log follow only that one.
+- **Git Bash** (Bash tool) is not cmd: `%USERPROFILE%` is not replaced there (write
+  `$USERPROFILE`), and it rewrites any argument that looks like an absolute Linux path
+  before handing it to a Windows program (`/dev/sdb` becomes
+  `C:/Program Files/Git/dev/sdb` for `wsl.exe`); `MSYS_NO_PATHCONV=1` turns that off.
+- **PowerShell** (PowerShell tool) does not rewrite paths, but it reads `$`, `{}`, `()`,
+  `;`, `@`, `#` and the backtick: put any argument holding one of them in
+  single quotes. Never a double quote inside an argument (PowerShell 5 passes it badly):
+  use standard input.
 - **Linux side**, all the disk work happens in the `CtrlZ` WSL distribution, as root.
   Two ways only:
-  - **a single tool, no pipe or redirection**: `MSYS_NO_PATHCONV=1` (which turns that
-    rewriting off), then `wsl -d CtrlZ -u root -e` (`-e`: the tool starts without a
-    shell, its arguments reach it as Git Bash passes them; put an argument holding `$`
-    in single quotes; `ctrlz` is then written `/usr/local/bin/ctrlz`; a `>` redirection
-    would make Git Bash write on the Windows side, so it goes on standard input):
+  - **a single tool, no pipe or redirection**: `wsl -d CtrlZ -u root -e <tool> …` (`-e`:
+    the tool starts without a shell, its arguments reach it as your shell passes them;
+    `ctrlz` is then written `/usr/local/bin/ctrlz`; a `>` redirection would write on the
+    Windows side, so it goes on standard input). With Bash:
     ```
     MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
+    ```
+    With PowerShell:
+    ```
+    wsl.exe -d CtrlZ -u root -e lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
     ```
     Never use `wsl … -- <command>` (except `-- bash -s` below): the `CtrlZ` shell
     would re-read the arguments.
   - **everything else** (pipe, redirection, `cd`, `$((…))`, several commands): on
-    standard input (Git Bash does not rewrite what it sends there; the person confirms
-    each of these commands):
-  ```
-  wsl -d CtrlZ -u root -- bash -s <<'EOF'
-  cd <folder>
-  <command>
-  EOF
-  ```
-  (the single quotes around `EOF` prevent any substitution before `CtrlZ`). Do not use
-  `bash -c '…'`: its quotes are read twice. The Linux
-  commands in this procedure are written as they run inside
-  `CtrlZ`. Tools: `ddrescue`, `smartctl`, The Sleuth Kit (`fls`, `mactime`, `icat`…),
-  `ntfs-3g`, `testdisk`/`photorec`, `rifiuti-vista`, `vshadowinfo`/`vshadowmount`,
-  `file`, `jpeginfo`, `pdfinfo`, `7z`, `hashdeep`, `clamscan`, `rsync`, and `ctrlz plan`.
+    standard input, which neither shell rewrites (the person confirms each of these
+    commands). With Bash (the single quotes around `EOF` prevent any substitution):
+    ```
+    wsl -d CtrlZ -u root -- bash -s <<'EOF'
+    cd <folder>
+    <command>
+    EOF
+    ```
+    With PowerShell (a `@'` … `'@` here-string, nothing substituted inside; `@'` ends
+    its line and `'@` starts its own):
+    ```
+    $OutputEncoding = [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+    @'
+    cd <folder>
+    <command>
+    #
+    '@ | wsl.exe -d CtrlZ -u root -- bash -s
+    ```
+    The first line makes PowerShell send UTF-8 without a BOM (otherwise accents are lost
+    and the first command breaks); the last `#` line absorbs the end of line PowerShell
+    adds. Keep both.
+  Do not use `bash -c '…'`: its quotes are read twice. The Linux commands in this
+  procedure are written as they run inside `CtrlZ`. Tools: `ddrescue`, `smartctl`, The
+  Sleuth Kit (`fls`, `mactime`, `icat`…), `ntfs-3g`, `testdisk`/`photorec`,
+  `rifiuti-vista`, `vshadowinfo`/`vshadowmount`, `file`, `jpeginfo`, `pdfinfo`, `7z`,
+  `hashdeep`, `clamscan`, `rsync`, and `ctrlz plan`.
 - **Never put a disk command in a script file**: the folder's guard-rails check the
   command line; a script would get around them (rule 9).
 - **Long commands** (`ddrescue`, a big `rsync` copy, `photorec`): run them in the
-  background with your Bash tool (`run_in_background`) and follow them (`ddrescuelog -t`,
+  background with your shell tool (`run_in_background`) and follow them (`ddrescuelog -t`,
   size copied). Warn the person: do not close the app, do not let the PC go to sleep, do
   not unplug any dock.
 - **Keep `CtrlZ` running.** WSL stops an idle distribution after a while, and with it go
   the docks handed over, the read-only lock, the mounts and the loops; a write would then
   land silently inside the distribution instead of the destination. At the start of the
-  session (before the first `attach`), start with your Bash tool in the background
+  session (before the first `attach`), start with your shell tool in the background
   (`run_in_background`), and leave it running until the end:
   ```
   MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e sleep infinity
   ```
-  If that background command has ended, start it again, then proceed as in "If the disk
+  (with PowerShell: `wsl.exe -d CtrlZ -u root -e sleep infinity`). If that background command has ended, start it again, then proceed as in "If the disk
   disconnects": `attach` again, disk identified by its serial number, lock, `getro` = 1,
   destination and image mounted again.
 - **Every command that writes** into the recovery folder (on standard input) starts by
@@ -97,7 +127,8 @@ administrator and the BitLocker window: you give them ready to copy, with what t
 1. **Never write to the customer's disk.** No repair on it (`fsck`, `ntfsfix`,
    `testdisk` in write mode), no write mount. It is locked read-only in `CtrlZ`
    (`blockdev --setro`): never lift this lock (`blockdev --setrw`), even if you are asked
-   to.
+   to. No Windows tool on it either, they can write: no `chkdsk` (not even `/scan`), no
+   defragmentation, no browsing in Explorer, no antivirus scan.
 2. **Identify before acting.** Have the customer's disk confirmed by its serial number
    (printed on the label) and the destination in the list. At the slightest doubt, do
    nothing and ask again. Do not touch the destination outside the recovery folder.
@@ -143,7 +174,13 @@ it with its reason.
 
 ### 1. Checks of the PC
 
-At every `/ctrlz`, run `check` and read each field:
+At every `/ctrlz`, run `check` first. If neither your Bash tool nor your PowerShell tool
+can run it (no such tool in this session, or the tool itself fails to start), **stop
+now**, before the interview: say that Claude cannot run commands on this PC yet, and that
+the fix is to install [Git for Windows](https://git-scm.com/download/win) (or, if it is
+installed somewhere unusual, set the `CLAUDE_CODE_GIT_BASH_PATH` environment variable to
+its `bash.exe`), then quit and relaunch the Claude app. Never fall back on having the
+person type the commands. Then read each field:
 
 - `automount_off` false: **stop**. Windows automount is on, and Windows could write to
   the customer's disk as soon as it is plugged in. Give the command to run in an
@@ -163,12 +200,15 @@ At every `/ctrlz`, run `check` and read each field:
     Platform" (Windows Features), and restart.
 - `virtualization` false (even with `wsl` true): no hypervisor is running, so WSL 2
   cannot start. Explain as for `HCS_E_HYPERV_NOT_INSTALLED` above.
+- WSL cannot run for now (virtualization off, WSL not installed yet): the recovery waits,
+  except for a disk known to be healthy, where "Without WSL: Windows copy" (end of
+  method 1) is possible, with its limits.
 - `usbipd` false: with the person's agreement, give
   `winget install --exact dorssel.usbipd-win` to run as administrator, then restart the
   Claude app (the new command is only seen after that).
 - `distro` false: the `CtrlZ` distribution does not exist. With the person's agreement,
   run `setup` (it creates the distribution, installs the tools and the repository). Warn:
-  several minutes. Run it with your Bash tool, timeout set to 600000 ms.
+  several minutes. Run it with your shell tool, timeout set to 600000 ms.
 - `distro` true: run `setup` anyway, it updates the tools and the repository
   (`git pull`). If opening `/ctrlz` already did it in this session, do not do it again.
 - If `setup` fails, read `detail` first. `HCS_E_HYPERV_NOT_INSTALLED` (or
@@ -191,7 +231,9 @@ time:
   scraping, beeps) or a disk that no longer spins; slowness, freezes, a PC that crashes
   or no longer starts; deleted files, an emptied recycle bin; a formatted disk or a
   reinstalled Windows; files renamed with an odd extension and a ransom demand.
-- **Has the disk been used since?** Every write may overwrite deleted files.
+- **Has the disk been used since?** Every write may overwrite deleted files. Was it
+  plugged into a Windows PC, checked (`chkdsk`) or scanned by an antivirus? Windows writes
+  to a disk it mounts.
 - **Which files matter most?** Folders, types (photos, accounts, mail), names, periods
   ("the photos from summer 2023"), words they contain.
 - **By when?** A deadline puts first what is needed first.
@@ -225,6 +267,11 @@ resuming, proceed as in "If the disk disconnects".
    move on to the hand-over at once, and never offer that letter or that `disk_number`
    as a destination. Run `devices` and present the list in plain words ("the Sabrent
    dock, 2-3, already allowed; a keyboard…"). Have the customer's dock picked.
+   If the customer's disk already has letters (`F:`, `I:`, `J:`…), or the interview says
+   Windows has already checked or scanned it: Windows has mounted it and may have written
+   to it. Say so, write it in `notes.md` (it goes into the report), check that `check`
+   gave `automount_off` true before anything else, and open nothing on those letters
+   (neither Explorer nor any Windows tool, see rule 1).
 2. Check that the keep-alive (see "Keep `CtrlZ` running") is running, then
    `attach -BusId <id>`. If the answer holds `admin_command` (dock never allowed), give
    it to run in an administrator PowerShell (`usbipd bind --busid <id>`, once and for all
@@ -274,8 +321,13 @@ Two kinds of destinations, presented together:
   Windows (after `detach`), then start again.
 
 Have one picked, check the free space (`df -h <destination>`), then ask for a name for the
-recovery (customer and device, for example `dupont-laptop`: lower case, digits, dashes).
-The folder is `<destination>/Ctrl-Z/<YYYY-MM-DD>_<name>/` (today's date):
+recovery (customer and device, for example "Dupont laptop"). The folder is
+`<destination>/Ctrl-Z/<YYYY-MM-DD>_<name>/`. Build it yourself from whatever the person
+says, never have it retyped: `<name>` in lower case, accents removed, spaces and
+punctuation turned into `-`, only letters, digits and dashes; the date taken from their
+text if it has one, otherwise today's. "Khiri 01/12/2026" gives `2026-12-01_khiri`,
+"Dupont portable" gives `<today>_dupont-portable`. Announce the folder name in one
+sentence, then:
 
 ```
 mkdir -p <folder>/image <folder>/recovered
@@ -290,6 +342,12 @@ command log goes into `<folder>\notes\commands.jsonl` (the person confirms):
 
 ```
 echo '<Windows path of the folder>' > "$USERPROFILE/Ctrl-Z/current-job.txt"
+```
+
+With PowerShell:
+
+```
+Set-Content -LiteralPath "$env:USERPROFILE\Ctrl-Z\current-job.txt" -Value '<Windows path of the folder>' -Encoding UTF8
 ```
 
 (`D:\Ctrl-Z\<YYYY-MM-DD>_<name>`, or
@@ -320,6 +378,15 @@ life** (overall test failed, or these counters high or rising). Write the values
 errors): they go into the report. SMART unreadable even
 with the bridge types: treat the disk as worn. A worn or dying disk often explains
 Windows crashes on its own: say so.
+
+**SSD wear.** On an SSD, also read the wear indicators: in SATA, the normalised value
+(`VALUE` column, about the % of life remaining) of `177 Wear_Leveling_Count`, `173`,
+`231 SSD_Life_Left`, `233 Media_Wearout_Indicator` or `202 Percent_Lifetime_Remain`
+(whichever the model has); in NVMe, `Percentage Used`, and `Available Spare` against
+`Available Spare Threshold`. Less than 20 % of life remaining, `Percentage Used` above
+80 %, or spare below its threshold: treat the disk as **worn** even with the sector
+counters at 0 (method 2, as few reads as possible). Write these values in `notes.md`;
+they go into the report.
 
 No self-test (`smartctl -t`) on a worn or dying disk. On a healthy disk, offer a short
 test (`smartctl -t short`, two minutes, result with `smartctl -l selftest`) and run it
@@ -378,6 +445,26 @@ first.
    say so, and move to method 2 with the person's agreement.
 
 Then "Deleted files" (offered), and step 5.
+
+**Without WSL: Windows copy.** Only as a fallback, when `CtrlZ` cannot run (virtualization
+off, WSL not installed yet) and the disk is **healthy** by the interview (no slowness,
+noise or errors); never on a worn, dying or doubtful disk: that one waits for WSL. First
+state the limits: Windows mounts the disk and may write to it (journal, system folders),
+there is no image, and neither deleted files nor unreadable areas can be handled. Write
+the choice and its reason in `notes.md`. The source is the letter Windows gave the
+customer's disk (`F:`); if it has none, the person assigns one in "Disk Management",
+after you have explained that this mounts it. The destination is the recovery folder on
+a Windows drive (step 3). You run the copy (the person confirms), user profile first,
+then the other data as in item 5, with PowerShell:
+```
+robocopy F:\Users\<name> <folder>\recovered\F\Users\<name> /E /COPY:DAT /DCOPY:DAT /XJ /R:0 /W:0 /MT:8 /NP /TEE /LOG+:<folder>\notes\robocopy.log /XD "F:\Users\<name>\AppData\Local\Temp" "F:\Users\<name>\AppData\Local\Microsoft\Windows\INetCache" "F:\Users\<name>\AppData\Local\Microsoft\Windows\Explorer" "F:\Users\<name>\AppData\Local\CrashDumps" Cache "Code Cache" GPUCache CacheStorage cache2
+```
+(with Bash: `MSYS_NO_PATHCONV=1 robocopy …`, otherwise Git Bash mangles `/E`). Create
+`<folder>\notes` first (`New-Item -ItemType Directory -Force <folder>\notes`, or
+`mkdir -p` with Bash). `/XJ` skips junctions, `/R:0 /W:0` does not insist on a file
+that cannot be read. An exit code of 8 or more means failures: read the end of
+`robocopy.log` and write the files not copied down. Never `chkdsk`, never Explorer on
+the source. The report says that the copy was made under Windows, and why.
 
 ### Method 2: targeted rescue (damaged disk, readable file system)
 
@@ -559,7 +646,8 @@ then cover the free space (step 4 of method 2): if it does not, say that deleted
 the unread areas are lost to this search. Everything below writes to
 `recovered/deleted/`.
 
-1. **Recycle bin.** The names start with `$`: on standard input.
+1. **Recycle bin.** The names start with `$`: on standard input (with PowerShell, the
+   same lines in the here-string form).
    ```
    wsl -d CtrlZ -u root -- bash -s <<'EOF'
    ls '<mount>/$Recycle.Bin'
@@ -634,8 +722,8 @@ BitLocker partition. On an image, the partition is `loopNp3`. No key: see "When 
 - After `photorec`, sort by type and date.
 - **Quality check**: a recovered file is not necessarily readable (unread areas filled
   with zeros, truncated file, pieces of another file). From the folder, in a single
-  command (too many quotes for `bash -c '…'`: pass it on standard input,
-  `wsl -d CtrlZ -u root -- bash -s <<'EOF'`, `cd <folder>`, the command, `EOF`):
+  command (too many quotes for `bash -c '…'`: pass it on standard input, in the form
+  of your tool, with `cd <folder>` then the command):
   ```
   z=$(command -v 7z || command -v 7zz); find recovered -type f ! -name quality.tsv -print0 | while IFS= read -r -d '' f; do t=$(file -b --mime-type "$f"); s=unknown; if [ ! -s "$f" ] || [ "$(tr -d '\0' < "$f" | head -c 1 | wc -c)" -eq 0 ]; then s=damaged; else case "${f,,}" in *.jpg|*.jpeg) jpeginfo -c "$f" | grep -q '\[OK\]' && s=intact || s=damaged ;; *.pdf) [ -z "$(pdfinfo "$f" 2>&1 >/dev/null)" ] && s=intact || s=damaged ;; *.docx|*.xlsx|*.pptx|*.odt|*.ods|*.odp|*.zip|*.7z) [ -z "$z" ] || { "$z" t "$f" >/dev/null 2>&1 && s=intact || s=damaged; } ;; esac; fi; printf '%s\t%s\t%s\n' "$f" "$t" "$s"; done > recovered/quality.tsv
   ```
@@ -657,8 +745,9 @@ BitLocker partition. On an image, the partition is `loopNp3`. No key: see "When 
 - Write `report.md`, a professional report, clear for the customer:
   1. the request: what happened, what was expected, the deadline;
   2. the disk: model, capacity, serial number, SMART values (power-on hours, reallocated,
-     pending and uncorrectable sectors; NVMe: wear, errors) and your verdict (healthy,
-     worn, dying);
+     pending and uncorrectable sectors; SSD: wear, life remaining, spare; NVMe: errors)
+     and your verdict (healthy, worn, dying); whether Windows had mounted, checked or
+     scanned it before;
   3. what was done: method and why, steps, dates, durations, incidents (disconnects,
      errors);
   4. the percentage read (`ddrescuelog -t image/image.map`) and the size of the
@@ -689,6 +778,10 @@ Only when the person asks for it:
    confirms), then stop the keep-alive (its background command):
    ```
    : > "$USERPROFILE/Ctrl-Z/current-job.txt"
+   ```
+   With PowerShell:
+   ```
+   Clear-Content -LiteralPath "$env:USERPROFILE\Ctrl-Z\current-job.txt"
    ```
 4. Say where the files are, and that the dock can be switched off and the disk removed.
    With automount off, a destination disk given back to Windows may have no letter: in

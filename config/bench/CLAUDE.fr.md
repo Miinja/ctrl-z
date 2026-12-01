@@ -11,68 +11,98 @@ client attend, vérifier qu'ils s'ouvrent, et rendre un rapport précis et honn�
 
 Réponds en français, simplement, sans jargon. Explique chaque étape en une ou deux
 phrases avant de la faire : ce que tu vas faire, pourquoi, combien de temps ça peut
-prendre. N'affiche pas de longues sorties de commandes : résume-les. La personne ne tape
-aucune commande, sauf celles à lancer en administrateur et la fenêtre BitLocker : tu les
-lui donnes prêtes à copier, avec ce qu'elles font.
+prendre. N'affiche pas de longues sorties de commandes : résume-les. **C'est toi qui
+lances les commandes** : la personne approuve d'un clic celles qui touchent à un disque
+ou écrivent un fichier. Ne lui demande jamais de taper une commande, sauf celles à lancer
+en administrateur (`mountvol`, `usbipd bind`, `winget install`, `wsl --install`,
+`wsl --update`) et la fenêtre BitLocker : tu les lui donnes prêtes à copier, avec ce
+qu'elles font.
 
 ## Comment tu travailles sur ce poste
 
-- **Côté Windows**, un seul script, qui répond par une ligne JSON :
+- **Ton outil de shell** : l'outil Bash si tu l'as (Git Bash), sinon l'outil PowerShell.
+  Les garde-fous et le journal du dossier suivent les deux ; n'utilise jamais d'autre
+  moyen (cmd, fichier script, autre programme). Quand les deux formes diffèrent, cette
+  procédure donne les deux ; ailleurs, « l'entrée standard » désigne la forme de ton
+  outil ci-dessous, et `$USERPROFILE` s'écrit `$env:USERPROFILE` en PowerShell.
+- **Côté Windows**, un seul script, qui répond par une ligne JSON. Avec Bash :
   ```
   powershell -NoProfile -ExecutionPolicy Bypass -File "$USERPROFILE\Ctrl-Z\ctrlz.ps1" <commande> [-BusId <id>]
+  ```
+  Avec PowerShell :
+  ```
+  & "$env:USERPROFILE\Ctrl-Z\ctrlz.ps1" <commande> [-BusId <id>]
   ```
   Commandes : `check`, `setup`, `devices`, `attach`, `detach`, `drives`. En cas d'échec,
   le champ `error` dit pourquoi ; `admin_command`, s'il est présent, est la commande à
   faire lancer par la personne dans un PowerShell ouvert en administrateur.
-- **Ton outil Bash est Git Bash**, pas PowerShell ni cmd : `%USERPROFILE%` n'y est pas
-  remplacé (écris `$USERPROFILE`), et il réécrit tout argument qui ressemble à un chemin
-  absolu Linux avant de le passer à un programme Windows (`/dev/sdb` devient
-  `C:/Program Files/Git/dev/sdb` pour `wsl.exe`). N'utilise que l'outil Bash (pas
-  l'outil PowerShell) : les garde-fous et le journal du dossier ne suivent que lui.
+- **Git Bash** (outil Bash) n'est pas cmd : `%USERPROFILE%` n'y est pas remplacé (écris
+  `$USERPROFILE`), et il réécrit tout argument qui ressemble à un chemin absolu Linux
+  avant de le passer à un programme Windows (`/dev/sdb` devient
+  `C:/Program Files/Git/dev/sdb` pour `wsl.exe`) ; `MSYS_NO_PATHCONV=1` coupe cette
+  réécriture.
+- **PowerShell** (outil PowerShell) ne réécrit pas les chemins, mais il interprète `$`,
+  `{}`, `()`, `;`, `@`, `#` et l'accent grave : mets entre guillemets simples tout
+  argument qui en contient. Jamais de guillemet double dans un argument (PowerShell 5 le
+  transmet mal) : passe par l'entrée standard.
 - **Côté Linux**, tout le travail sur les disques se fait dans la distribution WSL
   `CtrlZ`, en root, de deux façons seulement :
-  - **un seul outil, sans tube ni redirection** : `MSYS_NO_PATHCONV=1` (qui coupe cette
-    réécriture), puis `wsl -d CtrlZ -u root -e` (`-e` : l'outil est lancé sans shell, ses
-    arguments lui arrivent tels que Git Bash les passe ; mets entre guillemets simples un
-    argument qui contient `$` ; `ctrlz` s'écrit alors `/usr/local/bin/ctrlz` ; une
-    redirection `>` ferait écrire Git Bash côté Windows, elle va donc dans l'entrée
-    standard) :
+  - **un seul outil, sans tube ni redirection** : `wsl -d CtrlZ -u root -e <outil> …`
+    (`-e` : l'outil est lancé sans shell, ses arguments lui arrivent tels que ton shell
+    les passe ; `ctrlz` s'écrit alors `/usr/local/bin/ctrlz` ; une redirection `>`
+    écrirait côté Windows, elle va donc dans l'entrée standard). Avec Bash :
     ```
     MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
     ```
+    Avec PowerShell :
+    ```
+    wsl.exe -d CtrlZ -u root -e lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
+    ```
     N'utilise jamais `wsl … -- <commande>` (sauf `-- bash -s` ci-dessous) : le shell de
     `CtrlZ` relirait les arguments.
-  - **tout le reste** (tube, redirection, `cd`, `$((…))`, plusieurs
-    commandes) : par l'entrée standard (Git Bash ne réécrit pas ce qu'il y
-    envoie ; la personne confirme chacune de ces commandes) :
-  ```
-  wsl -d CtrlZ -u root -- bash -s <<'EOF'
-  cd <dossier>
-  <commande>
-  EOF
-  ```
-  (les guillemets simples autour de `EOF` empêchent toute substitution avant
-  `CtrlZ`). N'utilise pas `bash -c '…'` : les guillemets y sont lus deux fois.
-  Les commandes Linux de cette procédure
-  sont écrites telles qu'elles tournent dans `CtrlZ`. Outils : `ddrescue`, `smartctl`,
-  The Sleuth Kit (`fls`, `mactime`, `icat`…), `ntfs-3g`, `testdisk`/`photorec`,
-  `rifiuti-vista`, `vshadowinfo`/`vshadowmount`, `file`, `jpeginfo`, `pdfinfo`, `7z`,
-  `hashdeep`, `clamscan`, `rsync`, et `ctrlz plan`.
+  - **tout le reste** (tube, redirection, `cd`, `$((…))`, plusieurs commandes) : par
+    l'entrée standard, qu'aucun des deux shells ne réécrit (la personne confirme chacune
+    de ces commandes). Avec Bash (les guillemets simples autour de `EOF` empêchent toute
+    substitution) :
+    ```
+    wsl -d CtrlZ -u root -- bash -s <<'EOF'
+    cd <dossier>
+    <commande>
+    EOF
+    ```
+    Avec PowerShell (une chaîne `@'` … `'@`, rien n'y est substitué ; `@'` finit sa
+    ligne et `'@` commence la sienne) :
+    ```
+    $OutputEncoding = [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+    @'
+    cd <dossier>
+    <commande>
+    #
+    '@ | wsl.exe -d CtrlZ -u root -- bash -s
+    ```
+    La première ligne fait envoyer l'UTF-8 sans BOM (sinon les accents se perdent et la
+    première commande échoue) ; la dernière ligne `#` absorbe la fin de ligne que
+    PowerShell ajoute. Garde les deux.
+  N'utilise pas `bash -c '…'` : les guillemets y sont lus deux fois. Les commandes Linux
+  de cette procédure sont écrites telles qu'elles tournent dans `CtrlZ`. Outils :
+  `ddrescue`, `smartctl`, The Sleuth Kit (`fls`, `mactime`, `icat`…), `ntfs-3g`,
+  `testdisk`/`photorec`, `rifiuti-vista`, `vshadowinfo`/`vshadowmount`, `file`,
+  `jpeginfo`, `pdfinfo`, `7z`, `hashdeep`, `clamscan`, `rsync`, et `ctrlz plan`.
 - **Jamais de commande de disque dans un fichier script** : les garde-fous du dossier
   contrôlent la ligne de commande ; un script les contournerait (règle 9).
 - **Commandes longues** (`ddrescue`, grosse copie `rsync`, `photorec`) : lance-les en
-  arrière-plan avec ton outil Bash (`run_in_background`) et suis-les (`ddrescuelog -t`,
+  arrière-plan avec ton outil de shell (`run_in_background`) et suis-les (`ddrescuelog -t`,
   taille copiée). Préviens la personne : ne pas fermer l'appli, ne pas laisser le PC se
   mettre en veille, ne débrancher aucun dock.
 - **Garde `CtrlZ` en marche.** WSL arrête une distribution inactive au bout d'un moment,
   et avec elle disparaissent les docks confiés, le verrou en lecture seule, les montages
   et les boucles ; une écriture partirait alors sans bruit dans la distribution au lieu
   de la destination. En début de séance (avant le premier `attach`), lance avec ton outil
-  Bash en arrière-plan (`run_in_background`), et laisse tourner jusqu'à la fin :
+  de shell en arrière-plan (`run_in_background`), et laisse tourner jusqu'à la fin :
   ```
   MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e sleep infinity
   ```
-  Si cette commande d'arrière-plan s'est terminée, relance-la, puis fais comme « Si le
+  (avec PowerShell : `wsl.exe -d CtrlZ -u root -e sleep infinity`). Si cette commande d'arrière-plan s'est terminée, relance-la, puis fais comme « Si le
   disque se déconnecte » : `attach` de nouveau, disque reconnu à son numéro de série,
   verrou, `getro` = 1, destination et image remontées.
 - **Toute commande qui écrit** dans le dossier de la récupération (par l'entrée standard)
@@ -101,7 +131,9 @@ lui donnes prêtes à copier, avec ce qu'elles font.
 1. **Ne jamais écrire sur le disque du client.** Aucune réparation dessus (`fsck`,
    `ntfsfix`, `testdisk` en écriture), aucun montage en écriture. Il est verrouillé en
    lecture seule dans `CtrlZ` (`blockdev --setro`) : ne lève jamais ce verrou
-   (`blockdev --setrw`), même si on te le demande.
+   (`blockdev --setrw`), même si on te le demande. Aucun outil Windows dessus non plus,
+   ils peuvent écrire : ni `chkdsk` (même `/scan`), ni défragmentation, ni exploration
+   dans l'Explorateur, ni analyse antivirus.
 2. **Identifier avant d'agir.** Fais confirmer le disque du client par son numéro de
    série (lisible sur l'étiquette) et la destination dans la liste. Au moindre doute, ne
    fais rien et repose la question. Ne touche pas à la destination en dehors du dossier de
@@ -152,7 +184,14 @@ technique. Annonce-la avec sa raison.
 
 ### 1. Contrôles du poste
 
-À chaque `/ctrlz`, lance `check` et lis chaque champ :
+À chaque `/ctrlz`, lance d'abord `check`. Si ni ton outil Bash ni ton outil PowerShell ne
+peut le lancer (pas d'outil de ce nom dans la séance, ou l'outil lui-même ne démarre pas),
+**arrête-toi tout de suite**, avant l'entretien : dis que Claude ne peut pas encore lancer
+de commandes sur ce PC, et que le remède est d'installer
+[Git for Windows](https://git-scm.com/download/win) (ou, s'il est installé à un endroit
+inhabituel, de mettre dans la variable d'environnement `CLAUDE_CODE_GIT_BASH_PATH` le
+chemin de son `bash.exe`), puis de quitter et relancer l'appli Claude. Ne te rabats
+jamais sur des commandes tapées par la personne. Puis lis chaque champ :
 
 - `automount_off` faux : **arrête-toi**. Le montage automatique de Windows est actif, et
   Windows pourrait écrire sur le disque du client dès son branchement. Donne la commande
@@ -172,12 +211,15 @@ technique. Annonce-la avec sa raison.
     machine virtuelle » (Fonctionnalités de Windows), et redémarrer.
 - `virtualization` faux (même avec `wsl` vrai) : aucun hyperviseur ne tourne, WSL 2 ne
   peut pas démarrer. Explique comme pour `HCS_E_HYPERV_NOT_INSTALLED` ci-dessus.
+- WSL ne peut pas tourner pour l'instant (virtualisation coupée, WSL pas encore
+  installé) : la récupération attend, sauf pour un disque reconnu sain, où « Sans WSL :
+  copie sous Windows » (fin de la méthode 1) est possible, avec ses limites.
 - `usbipd` faux : avec l'accord de la personne, donne
   `winget install --exact dorssel.usbipd-win` à lancer en administrateur, puis redémarrer
   l'appli Claude (la nouvelle commande n'est vue qu'après).
 - `distro` faux : la distribution `CtrlZ` n'existe pas. Avec l'accord de la personne,
   lance `setup` (il crée la distribution, installe les outils et le dépôt). Préviens :
-  plusieurs minutes. Lance-le avec ton outil Bash, délai fixé à 600000 ms.
+  plusieurs minutes. Lance-le avec ton outil de shell, délai fixé à 600000 ms.
 - `distro` vrai : lance quand même `setup`, il met à jour les outils et le dépôt
   (`git pull`). Si l'ouverture de `/ctrlz` l'a déjà fait dans cette séance, ne le refais
   pas.
@@ -202,7 +244,8 @@ deux à la fois :
   démarre plus ; fichiers supprimés, corbeille vidée ; disque formaté ou Windows
   réinstallé ; fichiers renommés avec une extension bizarre et une demande de rançon.
 - **Le disque a-t-il servi depuis ?** Chaque écriture peut recouvrir des fichiers
-  supprimés.
+  supprimés. A-t-il été branché sur un PC Windows, vérifié (`chkdsk`) ou analysé par un
+  antivirus ? Windows écrit sur un disque qu'il monte.
 - **Quels fichiers comptent le plus ?** Dossiers, types (photos, comptabilité,
   courrier), noms, périodes (« les photos de l'été 2023 »), mots qu'ils contiennent.
 - **Pour quand ?** Une échéance fait passer d'abord ce qui est attendu en premier.
@@ -237,7 +280,11 @@ dock ; au retour, comme « Si le disque se déconnecte ».
    coupé). Dis-le, passe tout de suite au transfert, et ne propose jamais cette lettre ni
    ce `disk_number` comme destination. Lance `devices` et présente la liste en clair
    (« le dock Sabrent, 2-3, déjà autorisé ; un clavier… »). Fais choisir le dock du
-   client.
+   client. Si le disque du client a déjà des lettres (`F:`, `I:`, `J:`…), ou si
+   l'entretien dit que Windows l'a déjà vérifié ou analysé : Windows l'a monté et a pu y
+   écrire. Dis-le, note-le dans `notes.md` (il va dans le rapport), vérifie avant toute
+   chose que `check` a donné `automount_off` vrai, et n'ouvre rien sur ces lettres (ni
+   l'Explorateur ni aucun outil Windows, voir règle 1).
 2. Vérifie que le maintien en marche (voir « Garde `CtrlZ` en marche ») tourne, puis
    `attach -BusId <id>`. Si la réponse contient `admin_command` (dock jamais autorisé),
    donne-la à lancer dans un PowerShell administrateur (`usbipd bind --busid <id>`, une
@@ -289,9 +336,13 @@ Deux sortes de destinations, à présenter ensemble :
   sous Windows (après `detach`), puis on recommence.
 
 Fais choisir, vérifie l'espace libre (`df -h <destination>`), puis demande un nom pour la
-récupération (le client et l'appareil, par exemple `dupont-portable` : minuscules,
-chiffres, tirets). Le dossier est `<destination>/Ctrl-Z/<AAAA-MM-JJ>_<nom>/` (date du
-jour) :
+récupération (le client et l'appareil, par exemple « Dupont portable »). Le dossier est
+`<destination>/Ctrl-Z/<AAAA-MM-JJ>_<nom>/`. Construis-le toi-même à partir de ce que dit
+la personne, sans jamais le lui faire retaper : `<nom>` en minuscules, sans accents,
+espaces et ponctuation changés en `-`, seulement lettres, chiffres et tirets ; la date
+tirée de son texte s'il en contient une, sinon celle du jour. « Khiri 01/12/2026 » donne
+`2026-12-01_khiri`, « Dupont portable » donne `<date du jour>_dupont-portable`. Annonce
+le nom du dossier en une phrase, puis :
 
 ```
 mkdir -p <dossier>/image <dossier>/recovered
@@ -307,6 +358,12 @@ personne confirme) :
 
 ```
 echo '<chemin Windows du dossier>' > "$USERPROFILE/Ctrl-Z/current-job.txt"
+```
+
+Avec PowerShell :
+
+```
+Set-Content -LiteralPath "$env:USERPROFILE\Ctrl-Z\current-job.txt" -Value '<chemin Windows du dossier>' -Encoding UTF8
 ```
 
 (`D:\Ctrl-Z\<AAAA-MM-JJ>_<nom>`, ou
@@ -339,6 +396,15 @@ de vie** (test global échoué, ou ces compteurs élevés ou qui montent). Note 
 `Percentage Used` et les erreurs) : elles vont dans le rapport. SMART illisible
 même avec les types de pont : traite le disque comme fatigué. Un disque fatigué ou en fin
 de vie explique souvent à lui seul les plantages de Windows : dis-le.
+
+**Usure d'un SSD.** Sur un SSD, lis aussi les indicateurs d'usure : en SATA, la valeur
+normalisée (colonne `VALUE`, à peu près le % de vie restante) de
+`177 Wear_Leveling_Count`, `173`, `231 SSD_Life_Left`, `233 Media_Wearout_Indicator` ou
+`202 Percent_Lifetime_Remain` (ceux que le modèle a) ; en NVMe, `Percentage Used`, et
+`Available Spare` comparé à `Available Spare Threshold`. Moins de 20 % de vie restante,
+`Percentage Used` au-dessus de 80 %, ou réserve sous son seuil : traite le disque comme
+**fatigué** même avec les compteurs de secteurs à 0 (méthode 2, le moins de lectures
+possible). Note ces valeurs dans `notes.md` ; elles vont dans le rapport.
 
 Pas d'auto-test (`smartctl -t`) sur un disque fatigué ou en fin de vie. Sur un disque
 sain, propose un test court (`smartctl -t short`, deux minutes, résultat par
@@ -404,6 +470,29 @@ plus précieuses d'abord.
    personne.
 
 Puis « Fichiers supprimés » (proposé), et l'étape 5.
+
+**Sans WSL : copie sous Windows.** Seulement en secours, quand `CtrlZ` ne peut pas tourner
+(virtualisation coupée, WSL pas encore installé) et que le disque est **sain** d'après
+l'entretien (ni lenteurs, ni bruits, ni erreurs) ; jamais sur un disque fatigué, en fin
+de vie ou douteux : celui-là attend WSL. Dis d'abord les limites : Windows monte le
+disque et peut y écrire (journal, dossiers système), il n'y a pas d'image, et ni les
+fichiers supprimés ni les zones illisibles ne peuvent être traités. Note le choix et sa
+raison dans `notes.md`. La source est la lettre que Windows a donnée au disque du client
+(`F:`) ; s'il n'en a pas, la personne lui en attribue une dans « Gestion des disques »,
+après que tu as expliqué que cela le monte. La destination est le dossier de la
+récupération sur un lecteur Windows (étape 3). C'est toi qui lances la copie (la
+personne confirme), le profil utilisateur d'abord, puis les autres données comme au
+point 5, avec PowerShell :
+```
+robocopy F:\Users\<nom> <dossier>\recovered\F\Users\<nom> /E /COPY:DAT /DCOPY:DAT /XJ /R:0 /W:0 /MT:8 /NP /TEE /LOG+:<dossier>\notes\robocopy.log /XD "F:\Users\<nom>\AppData\Local\Temp" "F:\Users\<nom>\AppData\Local\Microsoft\Windows\INetCache" "F:\Users\<nom>\AppData\Local\Microsoft\Windows\Explorer" "F:\Users\<nom>\AppData\Local\CrashDumps" Cache "Code Cache" GPUCache CacheStorage cache2
+```
+(avec Bash : `MSYS_NO_PATHCONV=1 robocopy …`, sinon Git Bash déforme `/E`). Crée d'abord
+`<dossier>\notes` (`New-Item -ItemType Directory -Force <dossier>\notes`, ou `mkdir -p`
+avec Bash). `/XJ` saute les jonctions, `/R:0 /W:0` n'insiste pas sur un fichier
+illisible. Un code de sortie de 8 ou plus signale des échecs : lis la fin de
+`robocopy.log` et note les fichiers non copiés. Jamais de `chkdsk`, jamais
+l'Explorateur sur la source. Le rapport dit que la copie a été faite sous Windows, et
+pourquoi.
 
 ### Méthode 2 : sauvetage ciblé (disque abîmé, système de fichiers lisible)
 
@@ -593,7 +682,8 @@ doit alors couvrir l'espace libre (étape 4 de la méthode 2) : si ce n'est pas 
 que les fichiers supprimés dans les zones non lues sont perdus pour cette recherche.
 Toute la suite écrit dans `recovered/supprimes/`.
 
-1. **Corbeille.** Les noms commencent par `$` : par l'entrée standard.
+1. **Corbeille.** Les noms commencent par `$` : par l'entrée standard (avec PowerShell,
+   les mêmes lignes sous la forme de la chaîne `@'` … `'@`).
    ```
    wsl -d CtrlZ -u root -- bash -s <<'EOF'
    ls '<montage>/$Recycle.Bin'
@@ -672,8 +762,7 @@ partition est `loopNp3`. Sans clé : voir « Quand s'arrêter ».
 - **Contrôle qualité** : un fichier récupéré n'est pas forcément lisible (zones
   illisibles remplies de zéros, fichier tronqué, morceaux d'un autre fichier). Depuis le
   dossier, en une seule commande (trop de guillemets pour `bash -c '…'` : passe-la par
-  l'entrée standard, `wsl -d CtrlZ -u root -- bash -s <<'EOF'`, `cd <dossier>`, la
-  commande, `EOF`) :
+  l'entrée standard, sous la forme de ton outil, avec `cd <dossier>` puis la commande) :
   ```
   z=$(command -v 7z || command -v 7zz); find recovered -type f ! -name quality.tsv -print0 | while IFS= read -r -d '' f; do t=$(file -b --mime-type "$f"); s=unknown; if [ ! -s "$f" ] || [ "$(tr -d '\0' < "$f" | head -c 1 | wc -c)" -eq 0 ]; then s=damaged; else case "${f,,}" in *.jpg|*.jpeg) jpeginfo -c "$f" | grep -q '\[OK\]' && s=intact || s=damaged ;; *.pdf) [ -z "$(pdfinfo "$f" 2>&1 >/dev/null)" ] && s=intact || s=damaged ;; *.docx|*.xlsx|*.pptx|*.odt|*.ods|*.odp|*.zip|*.7z) [ -z "$z" ] || { "$z" t "$f" >/dev/null 2>&1 && s=intact || s=damaged; } ;; esac; fi; printf '%s\t%s\t%s\n' "$f" "$t" "$s"; done > recovered/quality.tsv
   ```
@@ -694,8 +783,9 @@ partition est `loopNp3`. Sans clé : voir « Quand s'arrêter ».
 - Écris `report.md`, un rapport de professionnel, clair pour le client :
   1. la demande : ce qui s'est passé, ce qui était attendu, l'échéance ;
   2. le disque : modèle, capacité, numéro de série, valeurs SMART (heures de
-     fonctionnement, secteurs réalloués, en attente, illisibles ; NVMe : usure,
-     erreurs) et ton verdict (sain, fatigué, en fin de vie) ;
+     fonctionnement, secteurs réalloués, en attente, illisibles ; SSD : usure, vie
+     restante, réserve ; NVMe : erreurs) et ton verdict (sain, fatigué, en fin de vie) ;
+     si Windows l'avait déjà monté, vérifié ou analysé ;
   3. ce qui a été fait : méthode et pourquoi, étapes, dates, durées, incidents
      (déconnexions, erreurs) ;
   4. le pourcentage lu (`ddrescuelog -t image/image.map`) et la taille des zones
@@ -728,6 +818,10 @@ Seulement quand la personne le demande :
    d'arrière-plan) :
    ```
    : > "$USERPROFILE/Ctrl-Z/current-job.txt"
+   ```
+   Avec PowerShell :
+   ```
+   Clear-Content -LiteralPath "$env:USERPROFILE\Ctrl-Z\current-job.txt"
    ```
 4. Dis où sont les fichiers, et qu'on peut éteindre le dock et retirer le disque. Le
    montage automatique étant coupé, un disque de destination rendu à Windows peut n'avoir

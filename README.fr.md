@@ -228,8 +228,10 @@ récupérés (s'ouvrent-ils ?), rapport précis. La recherche des fichiers suppr
   `wsl --update`, en administrateur, puis redémarrage).
 - [usbipd-win](https://github.com/dorssel/usbipd-win), qui passe le dock à WSL
   (`winget install --exact dorssel.usbipd-win`).
-- [Git for Windows](https://git-scm.com/download/win) : c'est le shell de Claude Code sous
-  Windows.
+- [Git for Windows](https://git-scm.com/download/win), recommandé mais pas obligatoire :
+  il donne à Claude Code son outil Bash ; sans lui, Claude passe par son outil PowerShell,
+  que la procédure et les garde-fous couvrent aussi. Si aucun des deux ne peut lancer de
+  commande, `/ctrlz` s'arrête dès le début et dit quoi faire.
 - L'application Claude pour bureau, avec son onglet Code (ou Claude Code en ligne de
   commande) et un compte Claude.
 - Le **montage automatique de Windows désactivé** : `mountvol /N` en administrateur, et
@@ -253,7 +255,10 @@ travail, avec les garde-fous de Claude). Relancez-le pour mettre à jour ces gar
 ### Utilisation
 
 Ouvrez le dossier `Ctrl-Z` dans l'onglet Code, acceptez la demande de confiance dans le
-dossier la première fois, puis tapez `/ctrlz`. Cinq étapes :
+dossier la première fois (sans elle, ses garde-fous et son journal ne s'appliquent pas),
+puis tapez `/ctrlz`. Claude lance les commandes, vous approuvez d'un clic celles qui
+touchent au disque ; vous ne tapez vous-même que les quelques commandes d'administrateur
+(`mountvol`, `usbipd bind`, installation de WSL ou d'usbipd-win). Cinq étapes :
 
 1. **Contrôles** du poste, puis un court entretien avant de brancher le disque.
 2. **Le disque du client** : vous le choisissez dans la liste ; il est confié à WSL et
