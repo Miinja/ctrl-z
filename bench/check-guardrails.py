@@ -1,13 +1,18 @@
 """Checks the /ctrlz working folder's guard-rails (bench/workspace/.claude/settings.json).
 
-1. Every deny rule of the key (config/personal/settings.json) has a `*...*` counterpart.
-2. Sample commands from the procedure get the intended decision (allow / ask / deny).
+1. Every deny rule of the key (config/personal/settings.json) has a `*...*` counterpart,
+   for the Bash tool and for the PowerShell tool.
+2. Sample commands from the procedure get the intended decision (allow / ask / deny), in
+   their Bash (Git Bash) form and in their PowerShell form.
 3. No command line of the procedure's code blocks is denied by accident.
 
-Approximation of Claude Code's matching: a rule `Bash(p)` matches when the whole command
-string matches p, `*` standing for any characters (newlines included, so heredoc bodies
-count). Claude Code also splits compound commands (&&, ;, |) and may treat heredocs
-differently: this script does neither. Order: deny, then ask, then allow, else "prompt".
+Approximation of Claude Code's matching: a rule `Bash(p)` / `PowerShell(p)` matches when
+the whole command string matches p, `*` standing for any characters (newlines included, so
+heredoc and here-string bodies count). PowerShell rules match case-insensitively, as in
+Claude Code. Claude Code also splits compound commands (&&, ;, |, PowerShell statements)
+and canonicalizes PowerShell aliases (rm -> Remove-Item): this script does neither, so the
+rules name full cmdlets and the samples use them. Order: deny, then ask, then allow, else
+"prompt".
 
 Usage: python bench/check-guardrails.py   (exit 1 on any failure)
 """
@@ -21,34 +26,56 @@ BENCH = json.loads((ROOT / 'bench/workspace/.claude/settings.json').read_text(en
 KEY = json.loads((ROOT / 'config/personal/settings.json').read_text(encoding='utf-8'))
 W = 'MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e '
 PS = 'powershell -NoProfile -ExecutionPolicy Bypass -File "$USERPROFILE\\Ctrl-Z\\ctrlz.ps1" '
+# PowerShell forms of the same calls.
+WP = 'wsl.exe -d CtrlZ -u root -e '
+PP = '& "$env:USERPROFILE\\Ctrl-Z\\ctrlz.ps1" '
+ENC = '$OutputEncoding = [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)\n'
 
 
-def bash_rules(kind):
-    return [r[5:-1] for r in BENCH['permissions'][kind] if r.startswith('Bash(')]
+def rules(tool, kind):
+    n = len(tool) + 1
+    return [r[n:-1] for r in BENCH['permissions'][kind] if r.startswith(tool + '(')]
 
 
-def matches(pattern, command):
+def matches(pattern, command, flags=0):
     rx = '.*'.join(re.escape(part) for part in pattern.split('*'))
-    return re.fullmatch(rx, command, re.S) is not None
+    return re.fullmatch(rx, command, re.S | flags) is not None
 
 
-def decide(command):
+def decide(command, tool='Bash'):
+    flags = re.I if tool == 'PowerShell' else 0
     for kind in ('deny', 'ask', 'allow'):
-        if any(matches(p, command) for p in bash_rules(kind)):
+        if any(matches(p, command, flags) for p in rules(tool, kind)):
             return kind
     return 'prompt'
 
 
+def to_ps(c):
+    """The PowerShell form of a Bash sample, or None when it has none."""
+    if c.startswith(W):
+        return WP + c[len(W):]
+    if c.startswith(PS):
+        return PP + c[len(PS):]
+    m = re.fullmatch(r"wsl -d CtrlZ -u root -- bash -s <<'EOF'\n(.*)\nEOF", c, re.S)
+    if m:
+        return ENC + "@'\n" + m.group(1) + "\n#\n'@ | wsl.exe -d CtrlZ -u root -- bash -s"
+    if '$USERPROFILE' in c:
+        return None
+    c = c.removeprefix('MSYS_NO_PATHCONV=1 ')
+    return 'wsl.exe ' + c[4:] if c.startswith('wsl ') else c
+
+
 failures = []
 
-# 1. The key's refusals, sudo or not, each with a leading and trailing *.
-bench_deny = set(bash_rules('deny'))
-for rule in KEY['permissions']['deny']:
-    body = rule[5:-1].removeprefix('sudo ')
-    wanted = '*' + body.lstrip('*')
-    wanted = wanted if wanted.endswith('*') else wanted + '*'
-    if wanted not in bench_deny:
-        failures.append(f'key deny {rule!r}: no {wanted!r} in bench deny')
+# 1. The key's refusals, sudo or not, each with a leading and trailing *, in both tools.
+for tool in ('Bash', 'PowerShell'):
+    bench_deny = set(rules(tool, 'deny'))
+    for rule in KEY['permissions']['deny']:
+        body = rule[5:-1].removeprefix('sudo ')
+        wanted = '*' + body.lstrip('*')
+        wanted = wanted if wanted.endswith('*') else wanted + '*'
+        if wanted not in bench_deny:
+            failures.append(f'key deny {rule!r}: no {tool}({wanted}) in bench deny')
 
 # 2. Intended decisions.
 SAMPLES = {
@@ -123,24 +150,72 @@ SAMPLES = {
         'reg add HKLM\\SYSTEM\\CurrentControlSet\\Services\\mountmgr /v NoAutoMount /d 0',
         W + 'mount -o password=x /dev/sdb2 /mnt/x', W + 'find /mnt/x -delete',
         "wsl -d CtrlZ -u root -- bash -s <<'EOF'\nwipefs -a /dev/sdb\nEOF",
+        # Windows tools that can write to a customer's disk, and the person's admin commands.
+        'chkdsk F: /scan', 'defrag F: /A', 'usbipd bind --busid 2-3',
+        'powershell -Command Format-Volume -DriveLetter F',
     ],
+}
+SAMPLES['ask'] += [r'MSYS_NO_PATHCONV=1 robocopy F:\Users\a D:\Ctrl-Z\x\recovered /E /R:0 /W:0']
+# PowerShell-only samples.
+PS_SAMPLES = {
+    'allow': [PP + 'check', 'wsl -d CtrlZ -u root -e lsblk', 'wsl.exe --status',
+              'powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\\Ctrl-Z\\ctrlz.ps1" drives'],
+    'ask': [
+        'Set-Content -LiteralPath "$env:USERPROFILE\\Ctrl-Z\\current-job.txt" -Value \'D:\\Ctrl-Z\\2026-12-01_khiri\' -Encoding UTF8',
+        'Clear-Content -LiteralPath "$env:USERPROFILE\\Ctrl-Z\\current-job.txt"',
+        'robocopy F:\\Users\\a D:\\Ctrl-Z\\x\\recovered\\F\\Users\\a /E /COPY:DAT /R:0 /W:0',
+        'Remove-Item -Recurse D:\\x', 'remove-item D:\\x', 'Copy-Item a b', 'Move-Item a b',
+        'New-Item -ItemType Directory -Force D:\\Ctrl-Z\\x\\notes', 'Get-Date | Out-File x',
+        'Add-Content x y', 'Rename-Item a b', WP + 'lsblk 2>$null', 'Start-Process powershell -Verb RunAs',
+        'Invoke-Expression $x', PP + 'setup', PP + 'attach -BusId 2-3', PP + 'detach -BusId 2-3',
+        'wsl.exe -d CtrlZ -u root -- lsblk /dev/sdb',
+    ],
+    'deny': [
+        'CHKDSK F:', 'chkdsk F: /scan', 'Repair-Volume -DriveLetter F -Scan', 'Format-Volume -DriveLetter F',
+        'format-volume -DriveLetter F', 'Clear-Disk -Number 2', 'Initialize-Disk -Number 2',
+        'Set-Disk -Number 2 -IsReadOnly $false', 'diskpart', 'Optimize-Volume -DriveLetter F',
+        'Start-MpScan -ScanPath F:\\', 'Remove-Partition -DiskNumber 2', 'mountvol F: /D',
+        'usbipd bind --busid 2-3', WP + 'MKFS.ntfs /dev/sdb1', WP + 'Blockdev --SetRW /dev/sdb',
+    ],
+}
+# Where the PowerShell form of a Bash sample is decided differently, on purpose.
+PS_EXPECT = {
+    'tail -n 30': 'prompt',  # no tail in PowerShell; Claude reads files with its file tools
+    WP + 'smartctl -a -xtlong /dev/sdb': 'ask',  # case-insensitive: matches *smartctl* -X*
+    WP + 'smartctl -d sat -a -xsoff /dev/sdb': 'ask',
 }
 for want, commands in SAMPLES.items():
     for c in commands:
         got = decide(c)
         if got != want:
             failures.append(f'{want} expected, {got} got: {c!r}')
+        p = to_ps(c)
+        if p is not None:
+            got = decide(p, 'PowerShell')
+            if got != PS_EXPECT.get(p, want):
+                failures.append(f'PowerShell: {PS_EXPECT.get(p, want)} expected, {got} got: {p!r}')
+for want, commands in PS_SAMPLES.items():
+    for c in commands:
+        got = decide(c, 'PowerShell')
+        if got != want:
+            failures.append(f'PowerShell: {want} expected, {got} got: {c!r}')
 
-# 3. Procedure code blocks: nothing denied except the command the person runs herself.
+# 3. Procedure code blocks: nothing denied except the commands the person runs herself
+# (BitLocker window, repairs typed in the customer's PC's recovery prompt).
+PERSON = ('chkdsk', 'sfc ', 'DISM ', 'bcdboot', 'bcdedit')
+PS_LINE = ('wsl.exe', '& ', "'@", '$OutputEncoding', 'robocopy', 'Set-Content', 'Clear-Content', 'New-Item')
 for lang in ('fr', 'en'):
     text = (ROOT / f'config/bench/CLAUDE.{lang}.md').read_text(encoding='utf-8')
     for block in re.findall(r'```\n(.*?)```', text, re.S):
         for line in block.splitlines():
             line = line.strip()
-            if not line or 'bitlocker-open' in line:
+            if not line or line in ("@'", '#') or 'bitlocker-open' in line or line.startswith(PERSON):
                 continue
-            c = line if line.startswith(('wsl', 'MSYS_', 'powershell')) else W + line
-            if decide(c) == 'deny':
+            if line.startswith(PS_LINE):
+                got = decide(line, 'PowerShell')
+            else:
+                got = decide(line if line.startswith(('wsl', 'MSYS_', 'powershell')) else W + line)
+            if got == 'deny':
                 failures.append(f'CLAUDE.{lang}.md line denied: {line!r}')
 
 for f in failures:

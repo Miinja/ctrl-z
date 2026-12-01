@@ -1,5 +1,7 @@
-# PostToolUse hook (workshop PC, /ctrlz): logs every command Claude runs.
-# Claude Code sends the details of the call as JSON on standard input.
+# PostToolUse hook (workshop PC, /ctrlz): logs every command Claude runs, with the Bash tool
+# (Git Bash) or the PowerShell tool. Claude Code sends the details of the call as JSON on
+# standard input (tool_name, tool_input.command); the hook runs in PowerShell ("shell"), so
+# it works with or without Git Bash.
 # The log goes to RECOVERY_JOURNAL (a file path) when it is set; otherwise to
 # <recovery folder>\notes\commands.jsonl when %USERPROFILE%\Ctrl-Z\current-job.txt holds the
 # Windows path of a reachable recovery folder (written by Claude when it creates the folder,
