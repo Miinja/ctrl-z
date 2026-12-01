@@ -34,7 +34,9 @@ lui donnes prêtes à copier, avec ce qu'elles font.
   - **un seul outil, sans tube ni redirection** : `MSYS_NO_PATHCONV=1` (qui coupe cette
     réécriture), puis `wsl -d CtrlZ -u root -e` (`-e` : l'outil est lancé sans shell, ses
     arguments lui arrivent tels que Git Bash les passe ; mets entre guillemets simples un
-    argument qui contient `$`) :
+    argument qui contient `$` ; `ctrlz` s'écrit alors `/usr/local/bin/ctrlz` ; une
+    redirection `>` ferait écrire Git Bash côté Windows, elle va donc dans l'entrée
+    standard) :
     ```
     MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
     ```

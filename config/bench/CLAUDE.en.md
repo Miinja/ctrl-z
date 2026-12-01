@@ -33,7 +33,8 @@ administrator and the BitLocker window: you give them ready to copy, with what t
   - **a single tool, no pipe or redirection**: `MSYS_NO_PATHCONV=1` (which turns that
     rewriting off), then `wsl -d CtrlZ -u root -e` (`-e`: the tool starts without a
     shell, its arguments reach it as Git Bash passes them; put an argument holding `$`
-    in single quotes):
+    in single quotes; `ctrlz` is then written `/usr/local/bin/ctrlz`; a `>` redirection
+    would make Git Bash write on the Windows side, so it goes on standard input):
     ```
     MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e lsblk -o NAME,SIZE,MODEL,SERIAL /dev/sdX
     ```
