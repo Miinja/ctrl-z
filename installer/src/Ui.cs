@@ -1,10 +1,12 @@
-// The installer's look: a graphite workbench with one amber accent, like a drive's
-// activity light. Palette, keycaps, flat buttons, segmented selector and dialogs, all
-// drawn with GDI+, with no external dependency.
+// The installer's look: warm paper (light) or warm graphite (dark), following the Windows
+// app theme, with one terracotta accent. Palette, keycaps, flat buttons, segmented
+// selector, all drawn with GDI+, with no external dependency. The dialogs are in Dialogs.cs,
+// the keycap with its progress ring in Hero.cs.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -13,51 +15,163 @@ namespace CtrlZ
 {
     public static class Theme
     {
-        public static readonly Color Deep = Color.FromArgb(15, 15, 16);       // side panel
-        public static readonly Color Back = Color.FromArgb(20, 20, 21);
-        public static readonly Color Surface = Color.FromArgb(25, 25, 27);
-        public static readonly Color SurfaceHi = Color.FromArgb(35, 35, 37);  // raised: inputs, selection
-        public static readonly Color Line = Color.FromArgb(40, 40, 42);       // hairline
-        public static readonly Color LineHi = Color.FromArgb(56, 56, 60);     // control border
-        public static readonly Color Text = Color.FromArgb(237, 237, 237);
-        public static readonly Color Secondary = Color.FromArgb(161, 161, 166);
-        public static readonly Color Muted = Color.FromArgb(133, 133, 139);
-        public static readonly Color Accent = Color.FromArgb(242, 163, 58);   // amber
-        public static readonly Color AccentHi = Color.FromArgb(246, 182, 94);
-        public static readonly Color OnAccent = Color.FromArgb(27, 18, 6);
-        public static readonly Color Ok = Color.FromArgb(76, 195, 138);
-        public static readonly Color Danger = Color.FromArgb(229, 72, 77);
-        public static readonly Color DangerHi = Color.FromArgb(236, 106, 110);
+        public static bool Dark;
+        public static Color Back;       // page
+        public static Color Raised;     // inputs, selected segment, keycap face (light)
+        public static Color Fill;       // control fill
+        public static Color Line;       // hairline
+        public static Color Border;     // control border (>= 3:1 against the page)
+        public static Color Text, Secondary, Muted;
+        public static Color Accent, AccentHi, OnAccent;
+        public static Color Ok, Danger, DangerHi;
+        public static Color KeyFace, KeyLip;
 
-        public static float Scale = 1f;
+        // name, light, dark (sRGB hex)
+        static readonly string[][] Palette = {
+            new[] { "Back",      "F5F4EF", "262624" },
+            new[] { "Raised",    "FFFFFF", "302F2D" },
+            new[] { "Fill",      "ECEAE3", "3A3936" },
+            new[] { "Line",      "DDDAD2", "403F3C" },
+            new[] { "Border",    "8A857A", "8A867D" },
+            new[] { "Text",      "1F1E1B", "F2F0EA" },
+            new[] { "Secondary", "5E5B53", "B7B3AA" },
+            new[] { "Muted",     "6A665D", "A9A59C" },
+            new[] { "Accent",    "B4532A", "D97757" },
+            new[] { "AccentHi",  "9C4522", "E38B6E" },
+            new[] { "OnAccent",  "FFFFFF", "1F1E1B" },
+            new[] { "Ok",        "2E7D4F", "5CC18D" },
+            new[] { "Danger",    "B3261E", "EF8A7E" },
+            new[] { "DangerHi",  "99201A", "F4A39A" },
+            new[] { "KeyFace",   "FFFFFF", "3A3936" },
+            new[] { "KeyLip",    "D6D2C8", "1A1A18" },
+        };
 
-        public static void Init()
+        public static float Scale = 1f;       // screen dpi / 96
+        public static float TextScale = 1f;   // Windows "Text size" (Accessibility), 1 to 2.25
+        public static bool Motion = true;     // false: static states only
+
+        public static void Apply(bool dark)
+        {
+            Dark = dark;
+            foreach (string[] p in Palette)
+            {
+                int v = Convert.ToInt32(p[dark ? 2 : 1], 16);
+                typeof(Theme).GetField(p[0]).SetValue(null, Color.FromArgb((v >> 16) & 255, (v >> 8) & 255, v & 255));
+            }
+        }
+
+        /// <summary>Reads dpi, app theme, text size and animation settings. <paramref name="theme"/>
+        /// ("light"/"dark") and <paramref name="textScale"/> (percent) override Windows, for screenshots.</summary>
+        public static void Init(string theme, int textScale)
         {
             using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Scale = g.DpiX / 96f;
+            bool dark = ReadDword(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) == 0;
+            if (theme == "light" || theme == "dark") dark = theme == "dark";
+            Apply(dark);
+            int percent = textScale > 0 ? textScale : ReadDword(@"Software\Microsoft\Accessibility", "TextScaleFactor", 100);
+            TextScale = Math.Max(100, Math.Min(225, percent)) / 100f;
+            bool clientAnimation = true;
+            try { SystemParametersInfo(0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, ref clientAnimation, 0); } catch (Exception) { }
+            Motion = SystemInformation.UIEffectsEnabled && clientAnimation;
         }
+
+        static int ReadDword(string key, string name, int fallback)
+        {
+            try
+            {
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key))
+                {
+                    object v = k == null ? null : k.GetValue(name);
+                    return v is int ? (int)v : fallback;
+                }
+            }
+            catch (Exception) { return fallback; }
+        }
+
+        [DllImport("user32.dll")]
+        static extern bool SystemParametersInfo(int action, int param, ref bool value, int ini);
 
         public static int S(int v) { return (int)Math.Round(v * Scale); }
         public static float S(float v) { return v * Scale; }
+        /// <summary>A size that holds text: grows with the dpi and the Windows text size.</summary>
+        public static int T(int v) { return (int)Math.Round(v * Scale * TextScale); }
+        /// <summary>A width: grows with the text size, but half as fast.</summary>
+        public static int Wide(int v) { return (int)Math.Round(v * Scale * (1 + (TextScale - 1) / 2)); }
 
-        public static Font F(float size) { return new Font("Segoe UI", size); }
-        public static Font F(float size, FontStyle style) { return new Font("Segoe UI", size, style); }
-        public static Font Semi(float size) { return new Font("Segoe UI Semibold", size); }
-        public static Font Mono(float size) { return new Font("Consolas", size); }
+        public static Font F(float size) { return new Font("Segoe UI", size * TextScale); }
+        public static Font Semi(float size) { return new Font("Segoe UI Semibold", size * TextScale); }
+        public static Font Mono(float size) { return new Font("Consolas", size * TextScale); }
 
-        /// <summary>A keyboard key: the product's signature (logo, step numbers, the command to type).</summary>
+        public static double Luminance(Color c)
+        {
+            Func<int, double> lin = delegate(int v) { double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); };
+            return 0.2126 * lin(c.R) + 0.7152 * lin(c.G) + 0.0722 * lin(c.B);
+        }
+
+        /// <summary>WCAG contrast ratio, 1 to 21.</summary>
+        public static double Contrast(Color a, Color b)
+        {
+            double la = Luminance(a), lb = Luminance(b);
+            return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+        }
+
+        // foreground, background, minimum: 4.5 for text, 3 for borders, focus ring and the ring graphic
+        static readonly object[][] Pairs = {
+            new object[] { "Text", "Back", 4.5 }, new object[] { "Text", "Raised", 4.5 }, new object[] { "Text", "Fill", 4.5 },
+            new object[] { "Secondary", "Back", 4.5 }, new object[] { "Secondary", "Raised", 4.5 }, new object[] { "Secondary", "Fill", 4.5 },
+            new object[] { "Muted", "Back", 4.5 }, new object[] { "Muted", "Raised", 4.5 }, new object[] { "Muted", "Fill", 4.5 },
+            new object[] { "Text", "KeyFace", 4.5 },
+            new object[] { "OnAccent", "Accent", 4.5 }, new object[] { "OnAccent", "AccentHi", 4.5 },
+            new object[] { "OnAccent", "Danger", 4.5 }, new object[] { "OnAccent", "DangerHi", 4.5 }, new object[] { "OnAccent", "Ok", 4.5 },
+            new object[] { "Danger", "Back", 4.5 }, new object[] { "Danger", "Raised", 4.5 }, new object[] { "Danger", "Fill", 4.5 }, new object[] { "Ok", "Back", 4.5 },
+            new object[] { "Border", "Back", 3.0 }, new object[] { "Border", "Raised", 3.0 }, new object[] { "Border", "Fill", 3.0 },
+            new object[] { "Accent", "Back", 3.0 },
+        };
+
+        /// <summary>Writes contrast_&lt;theme&gt;_&lt;fg&gt;_&lt;bg&gt; lines for both themes; false if a pair is too low.
+        /// The focus ring is drawn in Text (or OnAccent on a filled button), so the Text and OnAccent lines cover it.</summary>
+        public static bool CheckContrast(TextWriter log)
+        {
+            bool was = Dark, ok = true;
+            foreach (bool dark in new[] { false, true })
+            {
+                Apply(dark);
+                foreach (object[] p in Pairs)
+                {
+                    Color fg = (Color)typeof(Theme).GetField((string)p[0]).GetValue(null);
+                    Color bg = (Color)typeof(Theme).GetField((string)p[1]).GetValue(null);
+                    double r = Contrast(fg, bg);
+                    bool pass = r >= (double)p[2];
+                    ok &= pass;
+                    log.WriteLine("contrast_" + (dark ? "dark_" : "light_") + ((string)p[0]).ToLowerInvariant() + "_" + ((string)p[1]).ToLowerInvariant()
+                        + ": " + r.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + (pass ? "" : " FAIL (min " + p[2] + ")"));
+                }
+            }
+            Apply(was);
+            return ok;
+        }
+
+        /// <summary>A keyboard key: the product's signature (logo, the command to type, the hero).</summary>
         public static void Keycap(Graphics g, string label, RectangleF r, Font font)
         {
-            float rad = S(5f), lip = S(3f);
-            FillRound(g, Color.FromArgb(10, 10, 11), r, rad);
-            var top = new RectangleF(r.X, r.Y, r.Width, r.Height - lip);
-            FillRound(g, Color.FromArgb(42, 42, 45), top, rad);
-            StrokeRound(g, LineHi, top, rad, 1f);
-            TextRenderer.DrawText(g, label, font, Rectangle.Round(top), Text, Center);
+            Keycap(g, label, r, font, Border, Text, 0f);
+        }
+
+        /// <summary>Keycap with its edge and label colors; <paramref name="press"/> pushes the top face down.</summary>
+        public static void Keycap(Graphics g, string label, RectangleF r, Font font, Color edge, Color fore, float press)
+        {
+            float rad = Math.Min(S(6f), r.Height / 5), lip = Math.Max(S(3f), r.Height / 14);
+            FillRound(g, KeyLip, r, rad);
+            StrokeRound(g, edge, r, rad, 1f);
+            var top = new RectangleF(r.X, r.Y + Math.Min(press, lip), r.Width, r.Height - lip);
+            FillRound(g, KeyFace, top, rad);
+            StrokeRound(g, edge, top, rad, Math.Max(1f, S(1f)));
+            TextRenderer.DrawText(g, label, font, Rectangle.Round(top), fore, Center);
         }
 
         public static GraphicsPath Round(RectangleF r, float radius)
         {
-            float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+            float d = Math.Max(1f, Math.Min(radius * 2, Math.Min(r.Width, r.Height)));
             var p = new GraphicsPath();
             p.AddArc(r.X, r.Y, d, d, 180, 90);
             p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
@@ -79,27 +193,62 @@ namespace CtrlZ
             using (var pen = new Pen(c, width)) g.DrawPath(pen, p);
         }
 
+        /// <summary>Keyboard focus: a 2 px ring, inside the control's bounds.</summary>
+        public static void FocusRing(Graphics g, Color c, RectangleF r, float radius)
+        {
+            float w = Math.Max(2f, S(2f));
+            StrokeRound(g, c, RectangleF.Inflate(r, -w / 2, -w / 2), Math.Max(1f, radius - w / 2), w);
+        }
+
         public const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
             | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         public const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
 
+        /// <summary>Height of a wrapped text at a given width, as a Label draws it.</summary>
+        public static int TextHeight(string text, Font font, int width)
+        {
+            return TextRenderer.MeasureText(text.Length == 0 ? " " : text, font, new Size(width, 0), Wrap | TextFormatFlags.TextBoxControl).Height;
+        }
+
+        public static int TextWidth(string text, Font font)
+        {
+            return TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+        }
+
+        /// <summary>A label for real text: read by screen readers, drawn by Windows.</summary>
+        public static Label Label(Font font, Color color)
+        {
+            return new Label { Font = font, ForeColor = color, UseMnemonic = false, AutoSize = false };
+        }
+
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
-        /// <summary>Dark title bar (Windows 10 2004 and later; no effect before).</summary>
-        public static void DarkTitleBar(Form f)
+        /// <summary>Title bar in the app theme (Windows 10 2004 and later; no effect before).</summary>
+        public static void TitleBar(Form f)
         {
-            try { int on = 1; DwmSetWindowAttribute(f.Handle, 20, ref on, 4); }
+            try { int on = Dark ? 1 : 0; DwmSetWindowAttribute(f.Handle, 20, ref on, 4); }
             catch (Exception) { }
+        }
+
+        /// <summary>Makes a window as tall as its content, scrolling past the screen's height.</summary>
+        public static void FitHeight(Form f, int needed)
+        {
+            int max = Screen.FromPoint(Cursor.Position).WorkingArea.Height - (f.Height - f.ClientSize.Height) - S(16);
+            f.AutoScroll = needed > max;
+            if (f.AutoScroll) f.AutoScrollMinSize = new Size(0, needed);
+            f.ClientSize = new Size(f.ClientSize.Width, Math.Min(needed, max));
         }
     }
 
     public enum ButtonKind { Accent, Ghost, Danger, Link }
 
-    /// <summary>Flat button with rounded corners, usable from the keyboard.</summary>
-    public sealed class FlatButton : Control
+    /// <summary>Flat button with rounded corners, usable from the keyboard and by screen readers.</summary>
+    public sealed class FlatButton : Control, IButtonControl
     {
         public ButtonKind Kind = ButtonKind.Ghost;
+        /// <summary>Left-aligned text and a chevron, like a drop-down list (opens a dialog).</summary>
+        public bool Dropdown;
         bool hover, down;
 
         public FlatButton()
@@ -110,6 +259,24 @@ namespace CtrlZ
             Cursor = Cursors.Hand;
             TabStop = true;
             Font = Theme.Semi(9.5f);
+        }
+
+        public DialogResult DialogResult { get; set; }
+        public void NotifyDefault(bool value) { }
+        public void PerformClick() { if (Enabled && Visible) OnClick(EventArgs.Empty); }
+
+        protected override AccessibleObject CreateAccessibilityInstance() { return new Accessible(this); }
+
+        sealed class Accessible : ControlAccessibleObject
+        {
+            readonly FlatButton b;
+            public Accessible(FlatButton b) : base(b) { this.b = b; }
+            public override AccessibleRole Role
+            {
+                get { return b.AccessibleRole != AccessibleRole.Default ? b.AccessibleRole : b.Kind == ButtonKind.Link ? AccessibleRole.Link : AccessibleRole.PushButton; }
+            }
+            public override string DefaultAction { get { return b.Kind == ButtonKind.Link ? L.T("Ouvrir", "Open") : L.T("Appuyer", "Press"); } }
+            public override void DoDefaultAction() { b.PerformClick(); }
         }
 
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
@@ -132,6 +299,12 @@ namespace CtrlZ
             base.OnKeyDown(e);
         }
 
+        /// <summary>Width that shows the whole text, with the button's padding.</summary>
+        public int PreferredWidth
+        {
+            get { return Theme.TextWidth(Text, Font) + (Kind == ButtonKind.Link ? Theme.S(8) : Theme.S(48)) + (Dropdown ? Theme.S(24) : 0); }
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
@@ -140,52 +313,60 @@ namespace CtrlZ
             var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
             float radius = Theme.S(8f);
             Color fore = Theme.Text;
+            bool focus = Focused && ShowFocusCues;
 
             if (Kind == ButtonKind.Link)
             {
-                // Left-aligned text with a hairline underline, so links line up with their column
+                // Text with an underline, so it reads as a link without a box
                 fore = !Enabled ? Theme.Muted : hover ? Theme.Text : Theme.Secondary;
                 const TextFormatFlags left = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
                                            | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-                TextRenderer.DrawText(g, Text, Font, ClientRectangle, fore, left);
-                Size size = TextRenderer.MeasureText(g, Text, Font, ClientSize, left);
-                int under = (Height + size.Height) / 2 - Theme.S(2);
-                int width = Math.Min(Width, size.Width) - Theme.S(6);
-                using (var pen = new Pen(hover ? Theme.Secondary : Theme.LineHi, 1f))
-                    g.DrawLine(pen, Theme.S(3), under, Theme.S(3) + width, under);
-                if (Focused && ShowFocusCues)
-                    ControlPaint.DrawFocusRectangle(g, ClientRectangle, fore, BackColor);
+                var textRect = new Rectangle(Theme.S(4), 0, Width - Theme.S(8), Height);
+                TextRenderer.DrawText(g, Text, Font, textRect, fore, left);
+                Size size = TextRenderer.MeasureText(g, Text, Font, textRect.Size, left);
+                int under = (Height + size.Height) / 2 - Theme.S(3);
+                int width = Math.Min(textRect.Width, size.Width - Theme.S(4));
+                using (var pen = new Pen(fore, 1f))
+                    g.DrawLine(pen, textRect.X + Theme.S(2), under, textRect.X + Theme.S(2) + width, under);
+                if (focus) Theme.FocusRing(g, Theme.Text, r, Theme.S(4f));
                 return;
             }
             if (!Enabled)
             {
-                Theme.FillRound(g, Theme.Surface, r, radius);
+                Theme.FillRound(g, Theme.Fill, r, radius);
                 Theme.StrokeRound(g, Theme.Line, r, radius, 1f);
                 fore = Theme.Muted;
             }
             else if (Kind == ButtonKind.Accent || Kind == ButtonKind.Danger)
             {
-                Color fill = Kind == ButtonKind.Accent ? (hover ? Theme.AccentHi : Theme.Accent)
-                                                       : (hover ? Theme.DangerHi : Theme.Danger);
-                if (down) fill = ControlPaint.Dark(fill, 0.05f);
+                Color fill = Kind == ButtonKind.Accent ? (hover || down ? Theme.AccentHi : Theme.Accent)
+                                                       : (hover || down ? Theme.DangerHi : Theme.Danger);
                 Theme.FillRound(g, fill, r, radius);
                 fore = Theme.OnAccent;
+                if (focus) Theme.FocusRing(g, Theme.OnAccent, RectangleF.Inflate(r, -Theme.S(2f), -Theme.S(2f)), radius - Theme.S(2f));
             }
             else
             {
-                Theme.FillRound(g, down ? Theme.Surface : hover ? Color.FromArgb(44, 44, 47) : Theme.SurfaceHi, r, radius);
-                Theme.StrokeRound(g, Theme.LineHi, r, radius, 1f);
+                Theme.FillRound(g, down ? Theme.Fill : hover ? Theme.Fill : Theme.Raised, r, radius);
+                Theme.StrokeRound(g, Theme.Border, r, radius, 1f);
+                if (focus) Theme.FocusRing(g, Theme.Text, r, radius);
             }
-            if (Focused && ShowFocusCues)
-                Theme.StrokeRound(g, Kind == ButtonKind.Ghost || !Enabled ? Theme.Secondary : Theme.OnAccent,
-                    RectangleF.Inflate(r, -3, -3), radius - 3, 1f);
 
-            var textRect = new Rectangle(Theme.S(12), 0, Width - Theme.S(24), Height);
-            TextRenderer.DrawText(g, Text, Font, textRect, fore, Theme.Center);
+            if (Dropdown)
+            {
+                var textRect = new Rectangle(Theme.S(14), 0, Width - Theme.S(44), Height);
+                TextRenderer.DrawText(g, Text, Font, textRect, fore, (Theme.Center & ~TextFormatFlags.HorizontalCenter) | TextFormatFlags.Left);
+                float cx = Width - Theme.S(20f), cy = Height / 2f, d = Theme.S(4f);
+                using (var p = new Pen(fore, Theme.S(1.6f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                    g.DrawLines(p, new[] { new PointF(cx - d, cy - d / 2), new PointF(cx, cy + d / 2), new PointF(cx + d, cy - d / 2) });
+            }
+            else
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.S(12), 0, Width - Theme.S(24), Height), fore, Theme.Center);
         }
     }
 
-    /// <summary>Selector with several positions (edition, language).</summary>
+    /// <summary>Selector with several positions (mission, edition, language). For screen
+    /// readers, a group of radio buttons.</summary>
     public sealed class Segmented : Control
     {
         public string[] Items = new string[0];
@@ -210,26 +391,56 @@ namespace CtrlZ
                 if (value == selected || value < 0 || value >= Items.Length) return;
                 selected = value;
                 Invalidate();
+                if (IsHandleCreated)
+                {
+                    AccessibilityNotifyClients(AccessibleEvents.Selection, selected);
+                    if (Focused) AccessibilityNotifyClients(AccessibleEvents.Focus, selected);
+                }
                 if (SelectedChanged != null) SelectedChanged(this, EventArgs.Empty);
             }
         }
 
         public void SetItems(params string[] items) { Items = items; Invalidate(); }
 
+        /// <summary>Width that shows every item in full.</summary>
+        public int PreferredWidth
+        {
+            get
+            {
+                int w = 0;
+                foreach (string s in Items) w = Math.Max(w, Theme.TextWidth(s, Font));
+                return (w + Theme.S(32)) * Math.Max(1, Items.Length);
+            }
+        }
+
         int IndexAt(int x) { return Items.Length == 0 ? -1 : Math.Min(Items.Length - 1, Math.Max(0, x * Items.Length / Math.Max(1, Width))); }
+
+        RectangleF Cell(int i)
+        {
+            float w = (float)Width / Math.Max(1, Items.Length), inset = Theme.S(3f);
+            return new RectangleF(i * w + inset, inset, w - 2 * inset, Height - 2 * inset);
+        }
 
         protected override void OnMouseMove(MouseEventArgs e) { int i = IndexAt(e.X); if (i != hoverIndex) { hoverIndex = i; Invalidate(); } base.OnMouseMove(e); }
         protected override void OnMouseLeave(EventArgs e) { hoverIndex = -1; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs e) { Focus(); Selected = IndexAt(e.X); base.OnMouseDown(e); }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
-        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnGotFocus(EventArgs e)
+        {
+            Invalidate();
+            base.OnGotFocus(e);
+            if (Items.Length > 0) AccessibilityNotifyClients(AccessibleEvents.Focus, selected);
+        }
         protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
-        protected override bool IsInputKey(Keys keyData) { return keyData == Keys.Left || keyData == Keys.Right || base.IsInputKey(keyData); }
+        protected override bool IsInputKey(Keys keyData)
+        {
+            return keyData == Keys.Left || keyData == Keys.Right || keyData == Keys.Up || keyData == Keys.Down || base.IsInputKey(keyData);
+        }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Left) Selected = selected - 1;
-            if (e.KeyCode == Keys.Right) Selected = selected + 1;
+            if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Up) Selected = selected - 1;
+            if (e.KeyCode == Keys.Right || e.KeyCode == Keys.Down) Selected = selected + 1;
             base.OnKeyDown(e);
         }
 
@@ -240,395 +451,71 @@ namespace CtrlZ
             g.Clear(BackColor);
             var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
             float radius = Theme.S(8f);
-            Theme.FillRound(g, Theme.Surface, r, radius);
-            Theme.StrokeRound(g, Focused && ShowFocusCues ? Theme.Secondary : Theme.Line, r, radius, 1f);
-            if (Items.Length == 0) return;
-            float w = (float)Width / Items.Length;
-            float inset = Theme.S(3f);
+            Theme.FillRound(g, Theme.Fill, r, radius);
+            Theme.StrokeRound(g, Enabled ? Theme.Border : Theme.Line, r, radius, 1f);
+            if (Focused && ShowFocusCues) Theme.FocusRing(g, Theme.Text, r, radius);
             for (int i = 0; i < Items.Length; i++)
             {
-                var cell = new RectangleF(i * w + inset, inset, w - 2 * inset, Height - 2 * inset);
+                RectangleF cell = Cell(i);
                 Color fore = Enabled ? Theme.Secondary : Theme.Muted;
                 if (i == selected)
                 {
-                    // the selection is a raised step with a hairline, not a colored fill
-                    Theme.FillRound(g, Theme.SurfaceHi, cell, radius - inset);
-                    Theme.StrokeRound(g, Theme.LineHi, cell, radius - inset, 1f);
+                    // the selection is a raised step with a border, not a colored fill
+                    Theme.FillRound(g, Theme.Raised, cell, radius - Theme.S(3f));
+                    Theme.StrokeRound(g, Enabled ? Theme.Border : Theme.Line, cell, radius - Theme.S(3f), 1f);
                     fore = Enabled ? Theme.Text : Theme.Muted;
                 }
                 else if (i == hoverIndex && Enabled) fore = Theme.Text;
                 TextRenderer.DrawText(g, Items[i], Font, Rectangle.Round(cell), fore, Theme.Center);
             }
         }
-    }
 
-    /// <summary>Base of the dark dialogs: title, content, row of buttons.</summary>
-    public class DarkDialog : Form
-    {
-        protected readonly Label Heading = new Label();
-        protected int Pad;
+        protected override AccessibleObject CreateAccessibilityInstance() { return new Group(this); }
 
-        public DarkDialog(string title, int width, int height)
+        sealed class Group : ControlAccessibleObject
         {
-            Pad = Theme.S(24);
-            AutoScaleMode = AutoScaleMode.None;
-            Font = Theme.F(9.5f);
-            BackColor = Theme.Back;
-            ForeColor = Theme.Text;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false; ShowIcon = false;
-            StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(Theme.S(width), Theme.S(height));
-            Text = "Ctrl-Z";
-            Heading.Text = title;
-            Heading.Font = Theme.F(14f);
-            Heading.ForeColor = Theme.Text;
-            Heading.UseMnemonic = false;
-            Heading.SetBounds(Pad, Theme.S(20), ClientSize.Width - 2 * Pad, Theme.S(32));
-            Controls.Add(Heading);
-        }
-
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Theme.DarkTitleBar(this); }
-
-        /// <summary>Places the buttons at the bottom right, the first one being the rightmost.</summary>
-        protected void PlaceButtons(params FlatButton[] buttons)
-        {
-            int x = ClientSize.Width - Pad;
-            int h = Theme.S(38);
-            foreach (FlatButton b in buttons)
+            readonly Segmented s;
+            public Group(Segmented s) : base(s) { this.s = s; }
+            public override AccessibleRole Role { get { return AccessibleRole.Grouping; } }
+            public override int GetChildCount() { return s.Items.Length; }
+            public override AccessibleObject GetChild(int index)
             {
-                int w = Math.Max(Theme.S(110), TextRenderer.MeasureText(b.Text, b.Font).Width + Theme.S(36));
-                x -= w;
-                b.SetBounds(x, ClientSize.Height - Pad - h, w, h);
-                x -= Theme.S(12);
-                Controls.Add(b);
+                return index >= 0 && index < s.Items.Length ? new Item(s, this, index) : null;
             }
+            public override AccessibleObject GetFocused() { return s.Focused ? GetChild(s.selected) : null; }
+            public override AccessibleObject GetSelected() { return GetChild(s.selected); }
         }
 
-        protected static FlatButton Button(string text, ButtonKind kind)
+        sealed class Item : AccessibleObject
         {
-            return new FlatButton { Text = text, Kind = kind };
-        }
-    }
-
-    /// <summary>Message or question, instead of the system message boxes.</summary>
-    public sealed class MessageDialog : DarkDialog
-    {
-        public MessageDialog(string title, string text, string yes, string no, ButtonKind yesKind)
-            : base(title, 500, 200)
-        {
-            var body = new Label { Text = text, ForeColor = Theme.Secondary, Font = Theme.F(10f), UseMnemonic = false };
-            int width = ClientSize.Width - 2 * Pad;
-            Size need = TextRenderer.MeasureText(text, body.Font, new Size(width, 0), Theme.Wrap | TextFormatFlags.TextBoxControl);
-            body.SetBounds(Pad, Theme.S(64), width, need.Height + Theme.S(8));
-            Controls.Add(body);
-            ClientSize = new Size(ClientSize.Width, body.Bottom + Theme.S(28) + Theme.S(38) + Pad);
-
-            FlatButton ok = Button(yes, yesKind);
-            ok.Click += delegate { DialogResult = DialogResult.Yes; };
-            if (no != null)
+            readonly Segmented s;
+            readonly AccessibleObject parent;
+            readonly int index;
+            public Item(Segmented s, AccessibleObject parent, int index) { this.s = s; this.parent = parent; this.index = index; }
+            public override string Name { get { return s.Items[index]; } set { } }
+            public override AccessibleRole Role { get { return AccessibleRole.RadioButton; } }
+            public override AccessibleObject Parent { get { return parent; } }
+            public override Rectangle Bounds { get { return s.RectangleToScreen(Rectangle.Round(s.Cell(index))); } }
+            public override string DefaultAction { get { return L.T("Sélectionner", "Select"); } }
+            public override void DoDefaultAction() { if (s.Enabled) s.Selected = index; }
+            public override AccessibleStates State
             {
-                FlatButton cancel = Button(no, ButtonKind.Ghost);
-                cancel.Click += delegate { DialogResult = DialogResult.No; };
-                PlaceButtons(ok, cancel);
-                cancel.TabIndex = 0; ok.TabIndex = 1;      // declining has the focus by default
+                get
+                {
+                    AccessibleStates st = AccessibleStates.Focusable | AccessibleStates.Selectable;
+                    if (index == s.selected) st |= AccessibleStates.Checked | AccessibleStates.Selected;
+                    if (index == s.selected && s.Focused) st |= AccessibleStates.Focused;
+                    if (!s.Enabled) st |= AccessibleStates.Unavailable;
+                    return st;
+                }
             }
-            else PlaceButtons(ok);
-        }
-
-        protected override bool ProcessDialogKey(Keys keyData)
-        {
-            if (keyData == Keys.Escape) { DialogResult = DialogResult.No; return true; }
-            return base.ProcessDialogKey(keyData);
-        }
-
-        public static bool Ask(IWin32Window owner, string title, string text, string yes, string no, bool danger)
-        {
-            using (var d = new MessageDialog(title, text, yes, no, danger ? ButtonKind.Danger : ButtonKind.Accent))
-                return d.ShowDialog(owner) == DialogResult.Yes;
-        }
-
-        public static void Show(IWin32Window owner, string title, string text)
-        {
-            using (var d = new MessageDialog(title, text, "OK", null, ButtonKind.Accent)) d.ShowDialog(owner);
-        }
-    }
-
-    /// <summary>USB key selection.</summary>
-    public sealed class DiskDialog : DarkDialog
-    {
-        readonly ListBox list = new ListBox();
-        readonly Label empty = new Label();
-        readonly FlatButton ok;
-        public UsbDisk Selected;
-        /// <summary>Disks shown instead of the real detection (screenshots).</summary>
-        public List<UsbDisk> Demo;
-
-        public DiskDialog()
-            : base(L.T("Choisir la clé USB", "Select the USB key"), 520, 400)
-        {
-            var hint = new Label
+            public override AccessibleObject Navigate(AccessibleNavigation dir)
             {
-                Text = L.T("Seuls les disques USB sont proposés. La clé choisie sera entièrement effacée.",
-                           "Only USB disks are listed. The key you select will be completely erased."),
-                ForeColor = Theme.Secondary, UseMnemonic = false
-            };
-            hint.SetBounds(Pad, Theme.S(56), ClientSize.Width - 2 * Pad, Theme.S(24));
-
-            list.DrawMode = DrawMode.OwnerDrawFixed;
-            list.ItemHeight = Theme.S(64);
-            list.BorderStyle = BorderStyle.None;
-            list.BackColor = Theme.Surface;
-            list.IntegralHeight = false;
-            list.SetBounds(Pad, Theme.S(88), ClientSize.Width - 2 * Pad, Theme.S(220));
-            list.DrawItem += DrawDisk;
-            list.SelectedIndexChanged += delegate { ok.Enabled = list.SelectedItem != null; };
-            list.DoubleClick += delegate { Accept(); };
-
-            empty.Text = L.T("Aucune clé USB détectée.\nBranchez-en une, puis cliquez sur Actualiser.",
-                             "No USB key detected.\nPlug one in, then click Refresh.");
-            empty.ForeColor = Theme.Secondary; empty.BackColor = Theme.Surface;
-            empty.TextAlign = ContentAlignment.MiddleCenter;
-            empty.Bounds = list.Bounds;
-            Controls.AddRange(new Control[] { hint, empty, list });
-
-            ok = Button(L.T("Choisir", "Select"), ButtonKind.Accent);
-            ok.Click += delegate { Accept(); };
-            FlatButton cancel = Button(L.T("Annuler", "Cancel"), ButtonKind.Ghost);
-            cancel.Click += delegate { DialogResult = DialogResult.Cancel; };
-            PlaceButtons(ok, cancel);
-            FlatButton refresh = Button(L.T("Actualiser", "Refresh"), ButtonKind.Ghost);
-            refresh.SetBounds(Pad, ok.Top, Theme.S(124), ok.Height);
-            refresh.Click += delegate { Reload(); };
-            Controls.Add(refresh);
-            Load += delegate { Reload(); };
-        }
-
-        void Accept()
-        {
-            Selected = list.SelectedItem as UsbDisk;
-            if (Selected != null) DialogResult = DialogResult.OK;
-        }
-
-        void Reload()
-        {
-            list.Items.Clear();
-            foreach (UsbDisk d in Demo ?? Disks.ListUsb()) list.Items.Add(d);
-            empty.Visible = list.Items.Count == 0;
-            list.Visible = !empty.Visible;
-            if (list.Items.Count == 1) list.SelectedIndex = 0;
-            ok.Enabled = list.SelectedItem != null;
-        }
-
-        void DrawDisk(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0) return;
-            var d = (UsbDisk)list.Items[e.Index];
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            bool sel = (e.State & DrawItemState.Selected) != 0;
-            using (var b = new SolidBrush(Theme.Surface)) g.FillRectangle(b, e.Bounds);
-            float pad = Theme.S(4f);
-            var card = new RectangleF(e.Bounds.X + pad, e.Bounds.Y + pad, e.Bounds.Width - 2 * pad, e.Bounds.Height - 2 * pad);
-            if (sel)
-            {
-                Theme.FillRound(g, Theme.SurfaceHi, card, Theme.S(8f));
-                Theme.StrokeRound(g, Theme.LineHi, card, Theme.S(8f), 1f);
+                int to = dir == AccessibleNavigation.Next || dir == AccessibleNavigation.Right ? index + 1
+                       : dir == AccessibleNavigation.Previous || dir == AccessibleNavigation.Left ? index - 1 : -1;
+                return to >= 0 && to < s.Items.Length ? new Item(s, parent, to) : null;
             }
-            // radio mark: the only amber spot of the dialog is the chosen key
-            float cx = e.Bounds.X + Theme.S(24f), cy = e.Bounds.Y + e.Bounds.Height / 2f, rr = Theme.S(7f);
-            using (var p = new Pen(sel ? Theme.Accent : Theme.LineHi, Theme.S(1.5f))) g.DrawEllipse(p, cx - rr, cy - rr, 2 * rr, 2 * rr);
-            if (sel) using (var b = new SolidBrush(Theme.Accent)) g.FillEllipse(b, cx - rr / 2, cy - rr / 2, rr, rr);
-            int x = e.Bounds.X + Theme.S(44);
-            using (Font name = Theme.Semi(10f))
-                TextRenderer.DrawText(g, d.Model, name, new Rectangle(x, e.Bounds.Y + Theme.S(12), e.Bounds.Width - Theme.S(60), Theme.S(20)),
-                    Theme.Text, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            string info = UsbDisk.FormatSize(d.Size) + "  ·  " + L.T("disque ", "disk ") + d.Number;
-            if (d.Size > MainForm.BigDisk) info += "  ·  " + L.T("très grand pour une clé", "very large for a key");
-            TextRenderer.DrawText(g, info, Font, new Rectangle(x, e.Bounds.Y + Theme.S(32), e.Bounds.Width - Theme.S(60), Theme.S(20)),
-                d.Size > MainForm.BigDisk ? Theme.Danger : Theme.Secondary, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-        }
-    }
-
-    /// <summary>Business edition settings, written to the key.</summary>
-    public sealed class KeySettings
-    {
-        public string Company = "", KeyId = "", LogUrl = "", Token = "", GitUrl = "";
-
-        public bool Complete { get { return Validate() == null; } }
-
-        /// <summary>Error message, or null when the settings are valid.</summary>
-        public string Validate()
-        {
-            if (!Regex.IsMatch(KeyId, "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"))
-                return L.T("Le nom de la clé est obligatoire : lettres, chiffres, point, tiret ou souligné (ex. cle01).",
-                           "The key name is required: letters, digits, dot, dash or underscore (e.g. key01).");
-            if (LogUrl.Length > 0 && !Regex.IsMatch(LogUrl, "^https?://[^\\s]+$"))
-                return L.T("L'adresse du serveur de journaux doit commencer par https://",
-                           "The log server address must start with https://");
-            if (LogUrl.Length > 0 && Token.Length == 0)
-                return L.T("Un serveur de journaux est indiqué : le jeton de la clé est obligatoire.",
-                           "A log server is set: the key token is required.");
-            if (GitUrl.Length > 0 && !Regex.IsMatch(GitUrl, "^https?://[^\\s]+$"))
-                return L.T("L'adresse du dépôt de mise à jour doit commencer par https://",
-                           "The update repository address must start with https://");
-            return null;
-        }
-    }
-
-    public sealed class SettingsDialog : DarkDialog
-    {
-        readonly TextBox[] boxes = new TextBox[5];
-        readonly Label message = new Label();
-        readonly FlatButton test;
-        public readonly KeySettings Result = new KeySettings();
-
-        public static string ServerGuideUrl
-        {
-            get { return "https://github.com/" + Releases.Repo + "/blob/main/server/" + L.T("README.fr.md", "README.md"); }
-        }
-
-        public SettingsDialog(KeySettings current)
-            : base(L.T("Réglages de l'édition entreprise", "Business edition settings"), 600, 690)
-        {
-            string[] labels = {
-                L.T("Nom de l'entreprise", "Company name"),
-                L.T("Nom de cette clé", "Name of this key"),
-                L.T("Serveur de journaux", "Log server"),
-                L.T("Jeton de la clé", "Key token"),
-                L.T("Dépôt de mise à jour", "Update repository") };
-            string[] tags = {
-                L.T("facultatif", "optional"), L.T("obligatoire", "required"), L.T("facultatif", "optional"),
-                L.T("obligatoire avec un serveur", "required with a server"), L.T("facultatif", "optional") };
-            string[] help = {
-                L.T("Le nom de votre atelier ou de votre société. Il sert seulement à identifier à qui appartient la clé.",
-                    "The name of your workshop or company. It only identifies who the key belongs to."),
-                L.T("Un nom que vous choisissez pour reconnaître cette clé dans les journaux, par exemple cle01. Prenez le même nom que sur la ligne de cette clé dans tokens.txt.",
-                    "A name you choose to recognise this key in the logs, for example key01. Use the same name as on this key's line in tokens.txt."),
-                L.T("L'adresse de votre récepteur de journaux : https:// suivi de la valeur LOGS_DOMAIN du fichier server/.env de votre serveur. Vide : le journal reste sur la clé.",
-                    "The address of your log receiver: https:// followed by the LOGS_DOMAIN value from server/.env on your server. Empty: logs stay on the key."),
-                L.T("Le jeton écrit sur la ligne de cette clé dans server/tokens.txt (nom, puis jeton). Pour en créer un sur le serveur : openssl rand -hex 32",
-                    "The token on this key's line in server/tokens.txt (name, then token). To create one on the server: openssl rand -hex 32"),
-                L.T("Laissez vide : la clé se met à jour depuis le dépôt GitHub du projet. À remplir seulement si l'entreprise héberge sa propre copie (adresse https du dépôt).",
-                    "Leave empty: the key updates from the project's GitHub repository. Fill in only if the company hosts its own copy (https address of the repository).") };
-            string[] values = { current.Company, current.KeyId, current.LogUrl, current.Token, current.GitUrl };
-            int width = ClientSize.Width - 2 * Pad;
-            for (int i = 0; i < 5; i++)
-            {
-                int y = Theme.S(64 + i * 98);
-                var label = new Label { Text = labels[i], ForeColor = Theme.Text, Font = Theme.F(9.5f), UseMnemonic = false };
-                label.SetBounds(Pad, y, Theme.S(260), Theme.S(20));
-                var tag = new Label { Text = tags[i], ForeColor = i == 1 ? Theme.Secondary : Theme.Muted, Font = Theme.F(8.5f), TextAlign = ContentAlignment.TopRight, UseMnemonic = false };
-                tag.SetBounds(Pad + Theme.S(260), y + Theme.S(2), width - Theme.S(260), Theme.S(18));
-                var frame = new Panel { BackColor = Theme.SurfaceHi };
-                frame.SetBounds(Pad, y + Theme.S(24), width, Theme.S(32));
-                boxes[i] = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.SurfaceHi, ForeColor = Theme.Text, Font = Theme.F(10.5f), Text = values[i] };
-                boxes[i].SetBounds(Theme.S(12), Theme.S(6), width - Theme.S(24), Theme.S(20));
-                frame.Controls.Add(boxes[i]);
-                var hint = new Label { Text = help[i], ForeColor = Theme.Muted, Font = Theme.F(8.5f), UseMnemonic = false };
-                hint.SetBounds(Pad, y + Theme.S(60), width, Theme.S(34));
-                Controls.AddRange(new Control[] { label, tag, frame, hint });
-            }
-            boxes[3].UseSystemPasswordChar = true;
-
-            var guide = new FlatButton { Kind = ButtonKind.Link, Font = Theme.F(9f),
-                Text = L.T("Guide de mise en place du serveur (ouvre le navigateur)", "Server setup guide (opens the browser)") };
-            guide.SetBounds(Pad, Theme.S(556), width, Theme.S(24));
-            guide.Click += delegate { try { System.Diagnostics.Process.Start(ServerGuideUrl); } catch (Exception) { } };
-            Controls.Add(guide);
-
-            message.UseMnemonic = false;
-            message.SetBounds(Pad, Theme.S(582), width, Theme.S(36));
-            Controls.Add(message);
-
-            FlatButton ok = Button(L.T("Enregistrer", "Save"), ButtonKind.Accent);
-            ok.Click += delegate { Accept(); };
-            FlatButton cancel = Button(L.T("Annuler", "Cancel"), ButtonKind.Ghost);
-            cancel.Click += delegate { DialogResult = DialogResult.Cancel; };
-            PlaceButtons(ok, cancel);
-            test = Button(L.T("Tester le serveur", "Test the server"), ButtonKind.Ghost);
-            test.SetBounds(Pad, ok.Top, Theme.S(172), ok.Height);
-            test.Click += async delegate { await TestServer(); };
-            Controls.Add(test);
-        }
-
-        void Say(string text, Color color) { message.ForeColor = color; message.Text = text; }
-
-        void Collect()
-        {
-            Result.Company = boxes[0].Text.Trim(); Result.KeyId = boxes[1].Text.Trim(); Result.LogUrl = boxes[2].Text.Trim().TrimEnd('/');
-            Result.Token = boxes[3].Text.Trim(); Result.GitUrl = boxes[4].Text.Trim();
-        }
-
-        void Accept()
-        {
-            Collect();
-            string problem = Result.Validate();
-            if (problem != null) { Say(problem, Theme.Danger); return; }
-            DialogResult = DialogResult.OK;
-        }
-
-        /// <summary>Queries the receiver: reachable? token accepted? Writes nothing to it.</summary>
-        async System.Threading.Tasks.Task TestServer()
-        {
-            Collect();
-            string url = Result.LogUrl, token = Result.Token;
-            if (!Regex.IsMatch(url, "^https?://[^\\s]+$"))
-            {
-                Say(L.T("Indiquez d'abord l'adresse du serveur de journaux (https://…).", "Enter the log server address first (https://…)."), Theme.Danger);
-                return;
-            }
-            test.Enabled = false;
-            Say(L.T("Test en cours…", "Testing…"), Theme.Secondary);
-            string result = await System.Threading.Tasks.Task.Run(delegate { return Probe(url, token); });
-            if (IsDisposed) return;
-            test.Enabled = true;
-            Say(result.Substring(1), result[0] == '+' ? Theme.Ok : Theme.Danger);
-        }
-
-        /// <summary>Result prefixed with + (all good) or - (problem).</summary>
-        public static string Probe(string url, string token)
-        {
-            try
-            {
-                System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072;   // TLS 1.2
-                var health = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url + "/healthz");
-                health.Timeout = 8000;
-                using (health.GetResponse()) { }
-                if (token.Length == 0)
-                    return "-" + L.T("Serveur joignable. Renseignez le jeton de la clé pour le vérifier aussi.", "Server reachable. Enter the key token to check it too.");
-                var post = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url + "/api/logs");
-                post.Method = "POST"; post.Timeout = 8000; post.ContentLength = 0;
-                post.ContentType = "application/x-ndjson";
-                post.Headers["Authorization"] = "Bearer " + token;
-                using (post.GetResponse()) { }
-                return "+" + L.T("Serveur joignable et jeton accepté.", "Server reachable and token accepted.");
-            }
-            catch (System.Net.WebException e)
-            {
-                var response = e.Response as System.Net.HttpWebResponse;
-                if (response != null && (int)response.StatusCode == 401)
-                    return "-" + L.T("Serveur joignable, mais ce jeton est refusé : vérifiez la ligne de la clé dans tokens.txt.",
-                                     "Server reachable, but this token is refused: check the key's line in tokens.txt.");
-                if (response != null)
-                    return "-" + L.T("Le serveur répond avec une erreur ", "The server answers with error ") + (int)response.StatusCode
-                               + L.T(" : est-ce bien l'adresse du récepteur de journaux ?", ": is this really the log receiver's address?");
-                if (e.Status == System.Net.WebExceptionStatus.TrustFailure)
-                    return "-" + L.T("Certificat du serveur non reconnu par ce PC (autorité interne ?). La clé, elle, l'acceptera si son image contient le certificat.",
-                                     "The server's certificate is not trusted by this PC (internal authority?). The key will accept it if its image includes the certificate.");
-                return "-" + L.T("Serveur injoignable depuis ce PC : ", "Server unreachable from this PC: ") + e.Message;
-            }
-            catch (Exception e)
-            {
-                return "-" + L.T("Test impossible : ", "Test failed: ") + e.Message;
-            }
-        }
-
-        protected override bool ProcessDialogKey(Keys keyData)
-        {
-            if (keyData == Keys.Enter) { Accept(); return true; }
-            if (keyData == Keys.Escape) { DialogResult = DialogResult.Cancel; return true; }
-            return base.ProcessDialogKey(keyData);
         }
     }
 }
+

@@ -1,13 +1,13 @@
-// The installer's window. On the left, the USB key being made, drawn with its label:
-// it shows the edition and the chosen key, then fills up while it is written. On the
-// right, the three steps (edition, USB key, write), then the progress and the final
-// screen. The look is in Ui.cs.
+// The installer's window: one centred column. At the top, the mission switch (USB key or
+// workshop PC); then the hero (a Z keycap in a progress ring, Hero.cs) that tells where the
+// job stands; then the mission's title, its few settings and its buttons. Every text is a
+// real Label, so screen readers read it; the look is in Ui.cs.
 using System;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Windows.Forms.Automation;
 
 namespace CtrlZ
 {
@@ -17,25 +17,33 @@ namespace CtrlZ
         public const long BigDisk = 130L * 1000 * 1000 * 1000;
 
         enum View { Setup, Busy, Done }
-
-        // Layout, in pixels at 96 dpi
-        const int W = 880, H = 540;
-        const int Side = 320;                    // width of the left panel
-        const int X = Side + 32, EndX = W - 32;  // right column
-        const int CtlX = EndX - 200, CtlW = 200;
-        static readonly int[] RowY = { 128, 228, 328 };
+        enum BenchState { Idle, Busy, Done, Failed }
 
         readonly Segmented segLang = new Segmented();
+        readonly Segmented segMission = new Segmented();
         readonly Segmented segEdition = new Segmented();
-        readonly FlatButton btnDisk = new FlatButton();
-        readonly FlatButton btnWrite = new FlatButton { Kind = ButtonKind.Accent };
-        readonly FlatButton btnUpdate = new FlatButton();
-        readonly FlatButton lnkSettings = new FlatButton { Kind = ButtonKind.Link };
-        readonly FlatButton lnkLocal = new FlatButton { Kind = ButtonKind.Link };
         readonly FlatButton lnkHelp = new FlatButton { Kind = ButtonKind.Link };
-        readonly FlatButton lnkBench = new FlatButton { Kind = ButtonKind.Link };
+        readonly FlatButton lnkSettings = new FlatButton { Kind = ButtonKind.Link };
+        readonly FlatButton btnDisk = new FlatButton { Dropdown = true };
+        readonly FlatButton lnkLocal = new FlatButton { Kind = ButtonKind.Link };
+        readonly FlatButton btnUpdate = new FlatButton();
+        readonly FlatButton btnWrite = new FlatButton { Kind = ButtonKind.Accent };
+        readonly FlatButton btnBench = new FlatButton { Kind = ButtonKind.Accent };
         readonly FlatButton btnAgain = new FlatButton();
         readonly FlatButton btnClose = new FlatButton { Kind = ButtonKind.Accent };
+        readonly Hero hero = new Hero();
+        readonly Label lblVersion = Theme.Label(Theme.Mono(9f), Theme.Muted);
+        readonly Label lblTitle = Theme.Label(Theme.Semi(15f), Theme.Text);
+        readonly Label lblDesc = Theme.Label(Theme.F(10.5f), Theme.Secondary);
+        readonly Label capEdition = Theme.Label(Theme.F(9.5f), Theme.Secondary);
+        readonly Label capDisk = Theme.Label(Theme.F(9.5f), Theme.Secondary);
+        readonly Label capImage = Theme.Label(Theme.F(9.5f), Theme.Secondary);
+        readonly Label capFolder = Theme.Label(Theme.F(9.5f), Theme.Secondary);
+        readonly Label lblImage = Theme.Label(Theme.F(9.5f), Theme.Text);
+        readonly Label lblFolder = Theme.Label(Theme.F(9.5f), Theme.Text);
+        readonly Label lblNote = Theme.Label(Theme.F(9.5f), Theme.Secondary);
+        readonly Label lblBytes = Theme.Label(Theme.F(10f), Theme.Secondary);
+        readonly Label lblStatus = Theme.Label(Theme.F(9.5f), Theme.Secondary);
 
         View view = View.Setup;
         UsbDisk disk;
@@ -43,9 +51,13 @@ namespace CtrlZ
         string localImage;
         string status = "";
         bool statusIsError;
+        BenchState bench = BenchState.Idle;
+        string benchError = "";
         int phase;                               // 0 download, 1 write, 2 read-back
         string progressStep = "";
         long progressDone, progressTotal;
+        int minHeight;                           // the window grows, never shrinks, so it does not jump
+        int logoY = -1, keysY = -1;              // painted keycaps, in layout coordinates
 
         public MainForm()
         {
@@ -57,55 +69,61 @@ namespace CtrlZ
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
-            ClientSize = new Size(Theme.S(W), Theme.S(H));
+            ClientSize = new Size(Theme.Wide(640), Theme.S(600));
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
-            segLang.Font = Theme.Semi(8.5f);
+            segLang.Font = Theme.Semi(9f);
             segLang.SetItems("FR", "EN");
             segLang.Selected = L.Lang == "fr" ? 0 : 1;
-            segLang.SetBounds(Theme.S(32), Theme.S(H - 32 - 32), Theme.S(88), Theme.S(32));
-            lnkHelp.Font = Theme.F(9f);
-            lnkHelp.SetBounds(Theme.S(136), Theme.S(H - 32 - 32), Theme.S(Side - 136 - 24), Theme.S(32));
-            lnkHelp.BackColor = segLang.BackColor = Theme.Deep;
+            segLang.AccessibleName = "Langue / Language";
+            lnkHelp.Font = Theme.F(9.5f);
+            lnkSettings.Font = lnkLocal.Font = Theme.F(9.5f);
+            btnDisk.Font = Theme.F(10f);
+            btnWrite.Font = btnBench.Font = btnClose.Font = Theme.Semi(10f);
+            btnUpdate.Font = btnAgain.Font = Theme.Semi(10f);
+            lblVersion.TextAlign = ContentAlignment.MiddleLeft;
+            lblTitle.TextAlign = lblBytes.TextAlign = ContentAlignment.TopCenter;
+            lblTitle.LiveSetting = AutomationLiveSetting.Polite;      // phase changes, "ready", errors
+            lblStatus.LiveSetting = AutomationLiveSetting.Polite;
+            foreach (Label c in new[] { capEdition, capDisk, capImage, capFolder, lblImage, lblFolder })
+            {
+                c.TextAlign = ContentAlignment.MiddleLeft;
+                c.AutoEllipsis = true;
+            }
 
-            int h = Theme.S(36);
-            segEdition.SetBounds(Theme.S(CtlX), Theme.S(RowY[0]), Theme.S(CtlW), h);
-            lnkSettings.Font = Theme.F(9f);
-            lnkSettings.SetBounds(Theme.S(CtlX), Theme.S(RowY[0] + 44), Theme.S(CtlW), Theme.S(24));
-            btnDisk.SetBounds(Theme.S(CtlX), Theme.S(RowY[1]), Theme.S(CtlW), h);
-            lnkLocal.Font = Theme.F(9f);
-            lnkLocal.SetBounds(Theme.S(CtlX), Theme.S(RowY[2] + 6), Theme.S(CtlW), Theme.S(24));
-            lnkBench.Font = Theme.F(9f);
-            lnkBench.SetBounds(Theme.S(CtlX), Theme.S(RowY[2] + 38), Theme.S(CtlW), Theme.S(24));
-
-            btnWrite.Font = Theme.Semi(10f);
-            btnWrite.SetBounds(Theme.S(EndX - 200), Theme.S(H - 32 - 44), Theme.S(200), Theme.S(44));
-            btnUpdate.SetBounds(Theme.S(EndX - 200 - 12 - 200), Theme.S(H - 32 - 44), Theme.S(200), Theme.S(44));
-            btnClose.Font = Theme.Semi(10f);
-            btnClose.SetBounds(Theme.S(EndX - 160), Theme.S(H - 32 - 44), Theme.S(160), Theme.S(44));
-            btnAgain.SetBounds(Theme.S(EndX - 160 - 12 - 200), Theme.S(H - 32 - 44), Theme.S(200), Theme.S(44));
-            Controls.AddRange(new Control[] { segEdition, lnkSettings, btnDisk, lnkLocal, lnkBench, btnUpdate, btnWrite, btnAgain, btnClose, segLang, lnkHelp });
+            // tab order: the header, then the column from top to bottom
+            Control[] order = { segLang, lnkHelp, segMission, segEdition, lnkSettings, btnDisk, lnkLocal, btnUpdate, btnWrite, btnBench, btnAgain, btnClose };
+            for (int i = 0; i < order.Length; i++) order[i].TabIndex = i;
+            Controls.AddRange(order);
+            Controls.AddRange(new Control[] { hero, lblVersion, lblTitle, lblDesc, capEdition, capDisk, capImage, capFolder,
+                lblImage, lblFolder, lblNote, lblBytes, lblStatus });
 
             segLang.SelectedChanged += delegate { L.Lang = segLang.Selected == 0 ? "fr" : "en"; ApplyTexts(); };
+            segMission.SelectedChanged += delegate { ApplyTexts(); };
             segEdition.SelectedChanged += delegate { ClearStatus(); ApplyTexts(); };
             lnkHelp.Click += delegate { try { System.Diagnostics.Process.Start(HelpUrl); } catch (Exception) { } };
             btnDisk.Click += delegate { ChooseDisk(); };
             lnkSettings.Click += delegate { EditSettings(); };
             lnkLocal.Click += delegate { ChooseLocal(); };
-            lnkBench.Click += async delegate { await InstallBench(); };
+            btnBench.Click += async delegate { await InstallBench(); };
             btnWrite.Click += async delegate { await WriteKey(false); };
             btnUpdate.Click += async delegate { await WriteKey(true); };
             btnAgain.Click += delegate { disk = null; ClearStatus(); SetView(View.Setup); };
             btnClose.Click += delegate { Close(); };
-            Load += delegate { ApplyTexts(); };
+            ApplyTexts();
+            // size the window for the taller of the two missions, so switching does not resize it
+            segMission.Selected = 1; segMission.Selected = 0;
+            Load += delegate { ActiveControl = segMission; };
         }
 
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Theme.DarkTitleBar(this); }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Theme.TitleBar(this); }
 
         static string HelpUrl
         {
             get { return "https://github.com/" + Releases.Repo + "/blob/main/" + L.T("README.fr.md#cr%C3%A9er-une-cl%C3%A9", "README.md#creating-a-key"); }
         }
+
+        bool BenchMission { get { return segMission.Selected == 1; } }
 
         string Edition { get { return segEdition.Selected == 1 ? "business" : "personal"; } }
 
@@ -118,256 +136,299 @@ namespace CtrlZ
 
         void SetView(View v) { view = v; ApplyTexts(); }
 
-        /// <summary>Sets the texts in the current language and shows the controls of the view.</summary>
+        /// <summary>Sets the texts in the current language, shows the controls of the view and lays them out.</summary>
         void ApplyTexts()
         {
             Text = "Ctrl-Z";
+            lblVersion.Text = BuildInfo.Version;
+            segMission.SetItems(L.T("Clé USB", "USB key"), L.T("Poste de l'atelier", "Workshop PC"));
+            segMission.AccessibleName = L.T("Que voulez-vous faire ?", "What do you want to do?");
             segEdition.SetItems(L.T("Particulier", "Personal"), L.T("Entreprise", "Business"));
-            btnDisk.Text = disk != null ? L.T("Changer de clé", "Change key") : L.T("Choisir la clé", "Select the key");
-            btnWrite.Text = L.T("Écrire la clé", "Write the key");
-            btnWrite.Enabled = disk != null;
-            btnUpdate.Text = L.T("Mettre à jour la clé", "Update the key");
-            btnUpdate.Enabled = disk != null;
+            capEdition.Text = segEdition.AccessibleName = L.T("Édition", "Edition");
+            capDisk.Text = L.T("Clé USB", "USB key");
+            capImage.Text = "Image";
+            capFolder.Text = L.T("Dossier", "Folder");
+            lnkHelp.Text = L.T("Aide", "Help");
             lnkSettings.Text = settings.Complete
                 ? L.T("Réglages : ", "Settings: ") + settings.KeyId
                 : L.T("Remplir les réglages", "Fill in the settings");
-            lnkLocal.Text = localImage != null ? L.T("Revenir à la release", "Back to the release") : L.T("Utiliser un fichier local", "Use a local file");
-            lnkHelp.Text = L.T("Aide en ligne", "Online help");
-            lnkBench.Text = L.T("Installer /ctrlz sur ce PC", "Install /ctrlz on this PC");
+            btnDisk.Text = disk != null ? disk.Model + "  ·  " + UsbDisk.FormatSize(disk.Size) : L.T("Choisir la clé…", "Select the key…");
+            btnDisk.AccessibleName = capDisk.Text + " : " + btnDisk.Text;
+            lblImage.Text = localImage != null ? Path.GetFileName(localImage) : L.T("Dernière version (GitHub)", "Latest release (GitHub)");
+            lnkLocal.Text = localImage != null ? L.T("Revenir à la release", "Back to the release") : L.T("Fichier image local…", "Local image file…");
+            lnkLocal.AccessibleName = "Image : " + lnkLocal.Text;
+            lblFolder.Text = Bench.WorkDir;
+            btnUpdate.Text = L.T("Mettre à jour", "Update");
+            btnWrite.Text = L.T("Effacer et écrire", "Erase and write");
+            btnUpdate.Enabled = btnWrite.Enabled = disk != null;
+            btnBench.Text = L.T("Installer /ctrlz", "Install /ctrlz");
+            btnBench.Enabled = bench != BenchState.Busy;
             btnAgain.Text = L.T("Créer une autre clé", "Create another key");
             btnClose.Text = L.T("Fermer", "Close");
 
-            bool setup = view == View.Setup;
-            segEdition.Visible = btnDisk.Visible = btnWrite.Visible = btnUpdate.Visible = lnkLocal.Visible = lnkBench.Visible = setup;
-            lnkSettings.Visible = setup && Edition == "business";
+            bool setup = view == View.Setup, key = setup && !BenchMission, workshop = setup && BenchMission;
+            segMission.Enabled = setup && bench != BenchState.Busy;
+            segLang.Enabled = view != View.Busy && bench != BenchState.Busy;
+            foreach (Control c in new Control[] { capEdition, segEdition, capDisk, btnDisk, capImage, lblImage, lnkLocal, lblNote, btnUpdate, btnWrite })
+                c.Visible = key;
+            lnkSettings.Visible = key && Edition == "business";
+            capFolder.Visible = lblFolder.Visible = btnBench.Visible = workshop;
+            lblStatus.Visible = setup;
+            lblBytes.Visible = view == View.Busy;
             btnAgain.Visible = btnClose.Visible = view == View.Done;
-            segLang.Enabled = view != View.Busy;
+            lblNote.Visible = key || view == View.Done;
+            lblDesc.TextAlign = workshop ? ContentAlignment.TopLeft : ContentAlignment.TopCenter;
+            lblNote.TextAlign = view == View.Done ? ContentAlignment.TopCenter : ContentAlignment.TopLeft;
+            lblStatus.TextAlign = workshop ? ContentAlignment.TopLeft : ContentAlignment.TopCenter;
+
+            if (key)
+            {
+                lblTitle.Text = L.T("Créer une clé Ctrl-Z", "Create a Ctrl-Z key");
+                lblDesc.Text = L.T("Elle démarre un PC en panne et guide la récupération de ses fichiers.",
+                                   "It boots a failed PC and guides the recovery of its files.");
+                bool big = disk != null && disk.Size > BigDisk;
+                lblNote.Text = (Edition == "business"
+                        ? L.T("Entreprise : pour un technicien. Chaque commande est journalisée et envoyée au serveur de l'entreprise.",
+                              "Business: for a technician. Every command is logged and sent to the company's server.")
+                        : L.T("Particulier : pour récupérer ses propres fichiers. Claude explique chaque étape, rien n'est envoyé à un serveur.",
+                              "Personal: to recover your own files. Claude explains every step, nothing is sent to a server."))
+                    + "\n" + (big
+                        ? L.T("Ce disque est très grand pour une clé : vérifiez que ce n'est pas un disque de sauvegarde.",
+                              "This disk is very large for a key: check it is not a backup drive.")
+                        : L.T("Écrire la clé l'efface entièrement. La mettre à jour garde sa connexion Claude et ses réglages.",
+                              "Writing the key erases it completely. Updating it keeps its Claude sign-in and settings."));
+                lblNote.ForeColor = big ? Theme.Danger : Theme.Secondary;
+                lblStatus.Text = status;
+                lblStatus.ForeColor = statusIsError ? Theme.Danger : Theme.Secondary;
+                hero.Set(statusIsError ? HeroState.Error : disk == null ? HeroState.Empty : HeroState.Ready, 0);
+                AcceptButton = btnWrite;
+            }
+            else if (workshop)
+            {
+                lblTitle.Text = L.T("Installer /ctrlz sur ce PC", "Install /ctrlz on this PC");
+                lblDesc.Text = L.T(
+                    "Pour l'atelier : installe la compétence /ctrlz dans %USERPROFILE%\\.claude\\skills\\ctrlz et le dossier Ctrl-Z avec ses garde-fous. "
+                  + "Ouvrez ensuite ce dossier dans l'onglet Code de l'appli Claude, acceptez la confiance du dossier, puis tapez /ctrlz. "
+                  + "Prérequis : virtualisation activée dans le BIOS, WSL 2.4 ou plus récent et usbipd-win ; Claude vérifie et installe le reste. "
+                  + "Relancer l'installation met /ctrlz à jour.",
+                    "For the workshop: installs the /ctrlz skill in %USERPROFILE%\\.claude\\skills\\ctrlz and the Ctrl-Z folder with its guard-rails. "
+                  + "Then open this folder in the Code tab of the Claude app, accept the folder trust prompt, and type /ctrlz. "
+                  + "Prerequisites: virtualization enabled in the BIOS, WSL 2.4 or later and usbipd-win; Claude checks and installs the rest. "
+                  + "Running the installation again updates /ctrlz.");
+                lblStatus.Text = bench == BenchState.Busy ? L.T("Téléchargement des fichiers depuis GitHub…", "Downloading the files from GitHub…")
+                               : bench == BenchState.Done ? BenchDoneText
+                               : bench == BenchState.Failed ? L.T("Échec : ", "Failed: ") + benchError : "";
+                lblStatus.ForeColor = bench == BenchState.Done ? Theme.Ok : bench == BenchState.Failed ? Theme.Danger : Theme.Secondary;
+                hero.Set(bench == BenchState.Busy ? HeroState.Download : bench == BenchState.Done ? HeroState.Done
+                       : bench == BenchState.Failed ? HeroState.Error : HeroState.Ready, -1);
+                AcceptButton = btnBench;
+            }
+            else if (view == View.Busy)
+            {
+                lblDesc.Text = L.T("Ne retirez pas la clé et ne fermez pas cette fenêtre.", "Do not remove the key or close this window.");
+                UpdateBusy();
+                AcceptButton = null;
+            }
+            else
+            {
+                lblTitle.Text = L.T("La clé est prête", "The key is ready");
+                lblDesc.Text = L.T("Démarrez un PC sur cette clé : l'assistant se lance tout seul. Pour le relancer plus tard, tapez :",
+                                   "Boot a PC from this key: the assistant starts by itself. To start it again later, type:");
+                lblDesc.AccessibleName = lblDesc.Text + " ctrlz, " + L.T("Entrée", "Enter");
+                lblNote.Text = L.T("Au premier démarrage, la clé crée son espace de persistance : ce qui est fait pendant une session y est conservé.",
+                                   "On first boot, the key creates its persistence space: what is done during a session is kept there.");
+                lblNote.ForeColor = Theme.Secondary;
+                hero.Set(HeroState.Done, 1);
+                AcceptButton = btnClose;
+            }
+            if (view != View.Done) lblDesc.AccessibleName = null;
+            if (view != View.Busy) hero.AccessibleName = lblTitle.Text;
+            Relayout();
+        }
+
+        /// <summary>Phase, bytes and ring while the key is written; called at each progress step.</summary>
+        void UpdateBusy()
+        {
+            string[] phases = {
+                localImage != null ? L.T("Préparation de l'image locale", "Preparing the local image") : L.T("Téléchargement", "Download"),
+                L.T("Écriture", "Writing"),
+                L.T("Relecture de contrôle", "Read-back check") };
+            double ratio = progressTotal > 0 ? Math.Min(1.0, (double)progressDone / progressTotal) : -1;
+            lblTitle.Text = hero.AccessibleName = phases[phase];
+            // the step's own words only while downloading (release lookup, resume, checksum); after, the phase says it
+            string step = phase == 0 ? progressStep : "";
+            lblBytes.Text = step + (ratio < 0 ? "" : (step.Length > 0 ? "\n" : "") + UsbDisk.FormatSize(progressDone) + " / "
+                + UsbDisk.FormatSize(progressTotal) + "  ·  " + (int)(ratio * 100) + L.T(" %", "%"));
+            hero.Set(phase == 0 ? HeroState.Download : phase == 1 ? HeroState.Write : HeroState.Verify, ratio);
+        }
+
+        // --- Layout ------------------------------------------------------------------
+
+        void Relayout()
+        {
+            minHeight = Math.Max(minHeight, DoLayout());
+            Theme.FitHeight(this, minHeight);
             Invalidate();
         }
 
-        // --- Drawing ---------------------------------------------------------------
-
-        static RectangleF R(float x, float y, float w, float h)
+        /// <summary>Places the visible controls in one column; returns the height they need.</summary>
+        int DoLayout()
         {
-            return new RectangleF(Theme.S(x), Theme.S(y), Theme.S(w), Theme.S(h));
+            int W = ClientSize.Width, pad = Theme.S(28);
+            int colW = Math.Min(W - 2 * Theme.S(40), Theme.Wide(540)), colX = (W - colW) / 2, colEnd = colX + colW;
+            int top = AutoScrollPosition.Y;
+            int y = top + Theme.S(18);
+
+            // header: logo and version on the left, language and help on the right
+            int hh = Theme.T(32);
+            int helpW = lnkHelp.PreferredWidth;
+            lnkHelp.SetBounds(W - pad - helpW + Theme.S(4), y, helpW, hh);
+            int langW = segLang.PreferredWidth;
+            segLang.SetBounds(lnkHelp.Left - Theme.S(12) - langW, y, langW, hh);
+            logoY = y - top;
+            int versionX = pad + Theme.T(46) + Theme.S(6) + hh + Theme.S(12);
+            lblVersion.SetBounds(versionX, y, Math.Max(0, segLang.Left - versionX - Theme.S(8)), hh);
+            y += hh + Theme.S(20);
+
+            int missionW = Math.Min(colW, Math.Max(Theme.Wide(380), segMission.PreferredWidth));
+            segMission.SetBounds((W - missionW) / 2, y, missionW, Theme.T(38));
+            y += segMission.Height + Theme.S(12);
+
+            int bodyTop = y;
+            int heroSize = Theme.S(176);
+            hero.SetBounds((W - heroSize) / 2, y, heroSize, heroSize);
+            y += heroSize + Theme.S(10);
+
+            y = Flow(lblTitle, colX, colW, y) + Theme.S(6);
+            if (view == View.Busy)
+            {
+                lblBytes.SetBounds(colX, y, colW, Theme.TextHeight("1\n2", lblBytes.Font, colW));
+                y = lblBytes.Bottom + Theme.S(10);
+            }
+            y = Flow(lblDesc, colX, colW, y) + Theme.S(22);
+
+            int rowH = Theme.T(36), gap = Theme.S(12);
+            int capW = 0;
+            foreach (Label c in new[] { capEdition, capDisk, capImage, capFolder }) capW = Math.Max(capW, Theme.TextWidth(c.Text, c.Font));
+            capW += Theme.S(16);
+            int ctlX = colX + capW, ctlW = colW - capW;
+
+            if (view == View.Setup && !BenchMission)
+            {
+                capEdition.SetBounds(colX, y, capW, rowH);
+                segEdition.SetBounds(ctlX, y, Math.Min(ctlW, Math.Max(Theme.Wide(220), segEdition.PreferredWidth)), rowH);
+                int setW = lnkSettings.PreferredWidth;
+                if (segEdition.Right + gap + setW <= colEnd)
+                    lnkSettings.SetBounds(segEdition.Right + gap, y, setW, rowH);
+                else if (lnkSettings.Visible)
+                {   // large text: the settings link goes under the selector
+                    y += rowH + Theme.S(4);
+                    lnkSettings.SetBounds(ctlX - Theme.S(4), y, Math.Min(ctlW, setW), rowH);
+                }
+                y += rowH + gap;
+
+                capDisk.SetBounds(colX, y, capW, rowH);
+                btnDisk.SetBounds(ctlX, y, ctlW, rowH);
+                y += rowH + gap;
+
+                capImage.SetBounds(colX, y, capW, rowH);
+                int localW = Math.Min(ctlW / 2, lnkLocal.PreferredWidth);
+                lnkLocal.SetBounds(colEnd - localW + Theme.S(4), y, localW, rowH);
+                lblImage.SetBounds(ctlX, y, lnkLocal.Left - gap - ctlX, rowH);
+                y += rowH + Theme.S(16);
+
+                y = Flow(lblNote, colX, colW, y) + Theme.S(20);
+                y = Buttons(W, y, btnUpdate, btnWrite) + Theme.S(14);
+                y = Status(colX, colW, y, 2);
+            }
+            else if (view == View.Setup)
+            {
+                capFolder.SetBounds(colX, y, capW, rowH);
+                lblFolder.SetBounds(ctlX, y, ctlW, rowH);
+                y += rowH + Theme.S(20);
+                y = Buttons(W, y, btnBench) + Theme.S(14);
+                y = Status(colX, colW, y, 3);
+            }
+            else if (view == View.Done)
+            {
+                keysY = y - top;
+                y += Theme.T(40) + Theme.S(18);
+                y = Flow(lblNote, colX, colW, y) + Theme.S(22);
+                y = Buttons(W, y, btnAgain, btnClose);
+            }
+            y += Theme.S(24);
+            if (view != View.Setup && minHeight > y - top)
+            {   // progress and result: centred in the window's height, which fits the taller setup
+                int shift = (minHeight - (y - top)) / 2;
+                foreach (Control c in Controls) if (c.Visible && c.Top >= bodyTop) c.Top += shift;
+                keysY += shift;
+            }
+            return y - top;
         }
 
-        static void Draw(Graphics g, string text, Font font, Color color, int x, int y, int w, int h, TextFormatFlags flags)
+        static int Flow(Label l, int x, int w, int y)
         {
-            TextRenderer.DrawText(g, text, font, new Rectangle(Theme.S(x), Theme.S(y), Theme.S(w), Theme.S(h)), color,
-                flags | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            l.SetBounds(x, y, w, Theme.TextHeight(l.Text, l.Font, w));
+            return l.Bottom;
         }
 
-        const TextFormatFlags Line1 = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-        const TextFormatFlags Para = TextFormatFlags.Left | TextFormatFlags.WordBreak;
+        /// <summary>The status line, with room for a few lines so the window does not grow when it appears.</summary>
+        int Status(int x, int w, int y, int lines)
+        {
+            int reserve = Theme.TextHeight(new string('\n', lines - 1), lblStatus.Font, w);
+            lblStatus.SetBounds(x, y, w, Math.Max(reserve, Theme.TextHeight(lblStatus.Text, lblStatus.Font, w)));
+            return lblStatus.Bottom;
+        }
+
+        /// <summary>Centred row of buttons, the primary one last (on the right).</summary>
+        static int Buttons(int W, int y, params FlatButton[] buttons)
+        {
+            int h = Theme.T(42), gap = Theme.S(12), total = -gap;
+            foreach (FlatButton b in buttons) total += Math.Max(Theme.T(150), b.PreferredWidth) + gap;
+            int x = (W - total) / 2;
+            foreach (FlatButton b in buttons)
+            {
+                int w = Math.Max(Theme.T(150), b.PreferredWidth);
+                b.SetBounds(x, y, w, h);
+                x += w + gap;
+            }
+            return y + h;
+        }
+
+        protected override void OnScroll(ScrollEventArgs se) { base.OnScroll(se); Invalidate(); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             g.Clear(Theme.Back);
-            PaintSide(g);
-            if (view == View.Setup) PaintSetup(g);
-            else if (view == View.Busy) PaintBusy(g);
-            else PaintDone(g);
-        }
+            int dy = AutoScrollPosition.Y, pad = Theme.S(28), hh = Theme.T(32);
 
-        void PaintSide(Graphics g)
-        {
-            using (var b = new SolidBrush(Theme.Deep)) g.FillRectangle(b, 0, 0, Theme.S(Side), Theme.S(H));
-            using (var p = new Pen(Theme.Line, 1f)) g.DrawLine(p, Theme.S(Side), 0, Theme.S(Side), Theme.S(H));
-
-            // Logo: the two keys of the shortcut
+            // logo: the two keys of the shortcut
             using (Font f = Theme.Semi(9f))
             {
-                Theme.Keycap(g, "Ctrl", R(32, 32, 48, 32), f);
-                Theme.Keycap(g, "Z", R(88, 32, 32, 32), f);
+                Theme.Keycap(g, "Ctrl", new RectangleF(pad, logoY + dy, Theme.T(46), hh), f);
+                Theme.Keycap(g, "Z", new RectangleF(pad + Theme.T(46) + Theme.S(6), logoY + dy, hh, hh), f);
             }
-            using (Font mono = Theme.Mono(9f))
-                Draw(g, BuildInfo.Version, mono, Theme.Muted, 132, 32, 140, 28, Line1);
-            using (Font small = Theme.F(8.5f))
-                Draw(g, "powered by Claude Code", small, Theme.Muted, 32, 72, 260, 20, Line1);
 
-            PaintKey(g);
-        }
-
-        /// <summary>The USB key, seen from above, with its paper label and activity light.</summary>
-        void PaintKey(Graphics g)
-        {
-            float cx = Side / 2f;
-            // metal connector, with the two contact windows
-            var plug = R(cx - 32, 128, 64, 56);
-            using (var br = new LinearGradientBrush(plug, Color.FromArgb(196, 196, 200), Color.FromArgb(150, 150, 156), LinearGradientMode.Horizontal))
-            using (GraphicsPath path = Theme.Round(plug, Theme.S(3f))) g.FillPath(br, path);
-            Theme.FillRound(g, Color.FromArgb(58, 58, 62), R(cx - 20, 144, 12, 12), Theme.S(2f));
-            Theme.FillRound(g, Color.FromArgb(58, 58, 62), R(cx + 8, 144, 12, 12), Theme.S(2f));
-
-            // body
-            var body = R(cx - 64, 176, 128, 216);
-            using (var br = new LinearGradientBrush(body, Color.FromArgb(38, 38, 41), Color.FromArgb(27, 27, 29), LinearGradientMode.Vertical))
-            using (GraphicsPath path = Theme.Round(body, Theme.S(16f))) g.FillPath(br, path);
-            Theme.StrokeRound(g, Theme.LineHi, body, Theme.S(16f), 1f);
-            using (var hole = new SolidBrush(Theme.Deep)) g.FillEllipse(hole, R(cx - 7, 366, 14, 14));
-            using (var p = new Pen(Theme.LineHi, 1f)) g.DrawEllipse(p, R(cx - 7, 366, 14, 14));
-
-            // activity light: off, amber while writing, green when ready
-            Color led = view == View.Busy ? Theme.Accent : view == View.Done ? Theme.Ok : Color.FromArgb(52, 52, 56);
-            using (var b = new SolidBrush(led)) g.FillEllipse(b, R(cx + 40, 192, 8, 8));
-
-            // paper label
-            var label = R(cx - 48, 208, 96, 136);
-            Theme.FillRound(g, Color.FromArgb(232, 228, 218), label, Theme.S(4f));
-            Color ink = Color.FromArgb(31, 27, 22), inkSoft = Color.FromArgb(94, 85, 74);
-            using (Font t = Theme.Semi(10f)) Draw(g, "Ctrl-Z", t, ink, (int)cx - 40, 216, 80, 24, Line1);
-            using (var p = new Pen(Color.FromArgb(200, 194, 182), 1f)) g.DrawLine(p, Theme.S(cx - 40), Theme.S(244f), Theme.S(cx + 40), Theme.S(244f));
-            string edition = Edition == "business" ? L.T("Entreprise", "Business") : L.T("Particulier", "Personal");
-            string size = disk != null ? UsbDisk.FormatSize(disk.Size) : "—";
-            string model = disk != null ? disk.Model : L.T("aucune clé", "no key");
-            if (view == View.Done) size = L.T("Prête", "Ready");
-            using (Font f = Theme.F(8.5f)) Draw(g, edition, f, inkSoft, (int)cx - 40, 252, 80, 20, Line1);
-            using (Font f = Theme.Semi(9f)) Draw(g, size, f, ink, (int)cx - 40, 272, 80, 20, Line1);
-            using (Font f = Theme.F(7.5f))
-                Draw(g, model, f, inkSoft, (int)cx - 40, 292, 80, 32, TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
-
-            // fill line along the bottom of the label
-            var track = R(cx - 40, 328, 80, 4);
-            Theme.FillRound(g, Color.FromArgb(212, 206, 194), track, Theme.S(2f));
-            double ratio = view == View.Done ? 1 : view == View.Busy ? Overall() : 0;
-            if (ratio > 0)
-                Theme.FillRound(g, view == View.Done ? Color.FromArgb(47, 143, 95) : Color.FromArgb(192, 122, 18),
-                    new RectangleF(track.X, track.Y, Math.Max(track.Height, (float)(track.Width * ratio)), track.Height), Theme.S(2f));
-        }
-
-        /// <summary>Progress over the whole job, for the key's label: download, write, read-back.</summary>
-        double Overall()
-        {
-            double part = progressTotal > 0 ? Math.Min(1.0, (double)progressDone / progressTotal) : 0;
-            bool download = localImage == null;
-            if (phase == 0) return download ? part * 0.3 : 0;
-            double start = download ? 0.3 : 0, span = (1 - start) / 2;
-            return start + span * (phase - 1) + span * part;
-        }
-
-        /// <summary>Step number as a small keycap, with the step title and its explanation.</summary>
-        void PaintRow(Graphics g, int index, string title, string text, Color textColor)
-        {
-            int y = RowY[index];
-            using (Font f = Theme.Semi(8.5f)) Theme.Keycap(g, (index + 1).ToString(), R(X, y + 2, 24, 26), f);
-            using (Font f = Theme.Semi(10f)) Draw(g, title, f, Theme.Text, X + 40, y, CtlX - X - 56, 28, Line1);
-            using (Font f = Theme.F(9f)) Draw(g, text, f, textColor, X + 40, y + 32, CtlX - X - 56, 48, Para | TextFormatFlags.EndEllipsis);
-        }
-
-        void PaintHeading(Graphics g, string title, string text)
-        {
-            using (Font f = Theme.F(15f)) Draw(g, title, f, Theme.Text, X, 32, EndX - X, 32, Line1);
-            using (Font f = Theme.F(9.5f)) Draw(g, text, f, Theme.Secondary, X, 68, EndX - X, 40, Para);
-        }
-
-        void Hairline(Graphics g, int y)
-        {
-            using (var p = new Pen(Theme.Line, 1f)) g.DrawLine(p, Theme.S(X), Theme.S(y), Theme.S(EndX), Theme.S(y));
-        }
-
-        void PaintSetup(Graphics g)
-        {
-            PaintHeading(g, L.T("Créer une clé Ctrl-Z", "Create a Ctrl-Z key"),
-                L.T("La clé démarre un PC en panne et guide la récupération de ses fichiers avec Claude Code.",
-                    "The key boots a failed PC and guides the recovery of its files with Claude Code."));
-            Hairline(g, RowY[0] - 16);
-            Hairline(g, RowY[1] - 16);
-            Hairline(g, RowY[2] - 16);
-            Hairline(g, RowY[2] + 84);
-
-            PaintRow(g, 0, L.T("Édition", "Edition"), Edition == "business"
-                ? L.T("Pour un technicien. Chaque commande est journalisée et envoyée au serveur de l'entreprise.",
-                      "For a technician. Every command is logged and sent to the company's server.")
-                : L.T("Pour récupérer ses propres fichiers. Claude explique chaque étape, rien n'est envoyé à un serveur.",
-                      "To recover your own files. Claude explains every step, nothing is sent to a server."), Theme.Secondary);
-
-            bool big = disk != null && disk.Size > BigDisk;
-            PaintRow(g, 1, disk != null ? disk.Model : L.T("Clé USB", "USB key"), disk != null
-                ? UsbDisk.FormatSize(disk.Size) + "  ·  " + L.T("disque ", "disk ") + disk.Number + "\n"
-                  + (big ? L.T("Très grand pour une clé : vérifiez que ce n'est pas un disque de sauvegarde.", "Very large for a key: check it is not a backup drive.")
-                         : L.T("Écrire l'efface ; mettre à jour garde ses données.", "Writing erases it; updating keeps its data."))
-                : L.T("Branchez la clé à utiliser. Elle sera entièrement effacée.", "Plug in the key to use. It will be completely erased."),
-                big ? Theme.Danger : Theme.Secondary);
-
-            string source = localImage != null
-                ? L.T("Image locale : ", "Local image: ") + Path.GetFileName(localImage)
-                : L.T("Source : github.com/", "Source: github.com/") + Releases.Repo;
-            PaintRow(g, 2, L.T("Écriture", "Write"),
-                L.T("Téléchargement, écriture puis relecture de contrôle.", "Download, write, then a read-back check.")
-                + "\n" + source, Theme.Secondary);
-
-            if (status.Length > 0)
-                using (Font f = Theme.F(9f))
-                    Draw(g, status, f, statusIsError ? Theme.Danger : Theme.Secondary, X, RowY[2] + 92, EndX - X, 32,
-                        Para | TextFormatFlags.EndEllipsis);
-        }
-
-        void PaintBusy(Graphics g)
-        {
-            PaintHeading(g, L.T("Écriture de la clé", "Writing the key"),
-                L.T("Ne retirez pas la clé et ne fermez pas cette fenêtre.", "Do not remove the key or close this window."));
-            Hairline(g, RowY[0] - 16);
-
-            string[] phases = {
-                localImage != null ? L.T("Préparation de l'image locale", "Preparing the local image") : L.T("Téléchargement de l'image", "Image download"),
-                L.T("Écriture", "Write"),
-                L.T("Relecture de contrôle", "Read-back check") };
-            for (int i = 0; i < 3; i++)
+            if (view == View.Done)
             {
-                int y = RowY[0] + i * 44;
-                float cy = y + 14;
-                if (i < phase)
-                {   // done: a small check
-                    using (var p = new Pen(Theme.Ok, Theme.S(1.8f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
-                        g.DrawLines(p, new[] { new PointF(Theme.S(X + 2f), Theme.S(cy)), new PointF(Theme.S(X + 6f), Theme.S(cy + 4)), new PointF(Theme.S(X + 13f), Theme.S(cy - 4)) });
-                }
-                else if (i == phase)
-                    using (var b = new SolidBrush(Theme.Accent)) g.FillEllipse(b, R(X + 3, cy - 4, 8, 8));
-                else
-                    using (var p = new Pen(Theme.LineHi, Theme.S(1.5f))) g.DrawEllipse(p, R(X + 3, cy - 4, 8, 8));
-
-                using (Font f = Theme.F(10f)) Draw(g, phases[i], f, i == phase ? Theme.Text : i < phase ? Theme.Secondary : Theme.Muted, X + 28, y, 260, 28, Line1);
-                if (i == phase && progressTotal > 0)
-                    using (Font mono = Theme.Mono(9.5f))
-                        Draw(g, UsbDisk.FormatSize(progressDone) + " / " + UsbDisk.FormatSize(progressTotal), mono, Theme.Secondary,
-                            EndX - 200, y, 200, 28, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-            }
-            Hairline(g, RowY[0] + 3 * 44 + 4);
-
-            double ratio = progressTotal > 0 ? Math.Min(1.0, (double)progressDone / progressTotal) : 0;
-            int barY = RowY[0] + 3 * 44 + 32;
-            using (Font f = Theme.F(9f)) Draw(g, progressStep, f, Theme.Secondary, X, barY, EndX - X - 80, 24, Line1);
-            using (Font f = Theme.F(15f))
-                Draw(g, progressTotal > 0 ? ((int)(ratio * 100)) + " %" : "", f, Theme.Text, EndX - 80, barY - 4, 80, 32,
-                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-            var track = R(X, barY + 36, EndX - X, 6);
-            Theme.FillRound(g, Theme.SurfaceHi, track, Theme.S(3f));
-            if (ratio > 0)
-                Theme.FillRound(g, Theme.Accent, new RectangleF(track.X, track.Y, Math.Max(track.Height, (float)(track.Width * ratio)), track.Height), Theme.S(3f));
-        }
-
-        void PaintDone(Graphics g)
-        {
-            PaintHeading(g, L.T("La clé est prête", "The key is ready"),
-                L.T("Démarrez un PC sur cette clé : l'assistant se lance tout seul. Pour le relancer plus tard, tapez",
-                    "Boot a PC from this key: the assistant starts by itself. To start it again later, type"));
-            int y = 124;
-            int x = X;
-            using (Font f = Theme.Mono(11f))
-                foreach (char c in "ctrlz")
+                // the command to type: c t r l z, then Enter
+                int kw = Theme.T(34), kh = Theme.T(40), step = kw + Theme.S(4);
+                string enter = L.T("Entrée", "Enter");
+                using (Font mono = Theme.Mono(12f))
+                using (Font f = Theme.F(9.5f))
                 {
-                    Theme.Keycap(g, c.ToString(), R(x, y, 32, 36), f);
-                    x += 36;
+                    int enterW = Theme.TextWidth(enter, f) + Theme.S(24);
+                    float x = (ClientSize.Width - (5 * step + Theme.S(8) + enterW)) / 2f;
+                    foreach (char c in "ctrlz")
+                    {
+                        Theme.Keycap(g, c.ToString(), new RectangleF(x, keysY + dy, kw, kh), mono);
+                        x += step;
+                    }
+                    Theme.Keycap(g, enter, new RectangleF(x + Theme.S(8), keysY + dy, enterW, kh), f);
                 }
-            using (Font f = Theme.F(8.5f)) Theme.Keycap(g, L.T("Entrée", "Enter"), R(x + 8, y, 64, 36), f);
-
-            using (Font f = Theme.F(9.5f))
-                Draw(g, L.T("Au premier démarrage, la clé crée son espace de persistance : ce qui est fait pendant une session y est conservé.",
-                            "On first boot, the key creates its persistence space: what is done during a session is kept there."),
-                    f, Theme.Secondary, X, 184, EndX - X, 44, Para);
+            }
         }
 
         // --- Actions ---------------------------------------------------------------
@@ -414,7 +475,7 @@ namespace CtrlZ
             BeginInvoke((Action)delegate
             {
                 phase = newPhase; progressStep = step; progressDone = done; progressTotal = total;
-                Invalidate();
+                if (view == View.Busy) UpdateBusy();
             });
         }
 
@@ -461,8 +522,8 @@ namespace CtrlZ
                 if (Imaging.KeyDataStart(keyStart) < 0)
                 {
                     MessageDialog.Show(this, L.T("Mise à jour impossible", "Update not possible"),
-                        L.T("Cette clé n'a pas d'espace de persistance : ce n'est pas une clé Ctrl-Z, ou elle n'a jamais démarré. Utilisez « Écrire la clé ».",
-                            "This key has no persistence space: it is not a Ctrl-Z key, or it has never been booted. Use \"Write the key\"."));
+                        L.T("Cette clé n'a pas d'espace de persistance : ce n'est pas une clé Ctrl-Z, ou elle n'a jamais démarré. Utilisez « Effacer et écrire ».",
+                            "This key has no persistence space: it is not a Ctrl-Z key, or it has never been booted. Use \"Erase and write\"."));
                     return;
                 }
                 edition = Imaging.KeyEdition(keyStart) ?? edition;   // keep the key's own edition
@@ -499,8 +560,8 @@ namespace CtrlZ
                     }
                     long length = new FileInfo(image).Length;
                     if (update && !Imaging.FitsBefore(length, Imaging.KeyDataStart(keyStart)))
-                        throw new IOException(L.T("Cette version ne tient pas avant l'espace de persistance de la clé, créée avec une version plus ancienne de l'installeur. Rien n'a été écrit. Pour passer à cette version, utilisez « Écrire la clé » : la connexion Claude et les réglages seront à refaire, mais les prochaines mises à jour garderont tout.",
-                                                  "This version does not fit before the key's persistence space: the key was made with an older installer. Nothing was written. To move to this version, use \"Write the key\": the Claude sign-in and settings will have to be redone, but later updates will keep everything."));
+                        throw new IOException(L.T("Cette version ne tient pas avant l'espace de persistance de la clé, créée avec une version plus ancienne de l'installeur. Rien n'a été écrit. Pour passer à cette version, utilisez « Effacer et écrire » : la connexion Claude et les réglages seront à refaire, mais les prochaines mises à jour garderont tout.",
+                                                  "This version does not fit before the key's persistence space: the key was made with an older installer. Nothing was written. To move to this version, use \"Erase and write\": the Claude sign-in and settings will have to be redone, but later updates will keep everything."));
                     if (!update && target.Size < Imaging.BlobOffset(length) + Imaging.BlobArea + 2048L * 1024 * 1024)
                     {
                         string need = UsbDisk.FormatSize(length + 2200L * 1024 * 1024);
@@ -549,18 +610,20 @@ namespace CtrlZ
                         "This program runs as " + Environment.UserName + ", not as " + other + " (the session's account). /ctrlz will be installed in " + Bench.WorkDir + " and " + other + " will not see it."),
                     L.T("Installer quand même", "Install anyway"), L.T("Annuler", "Cancel"), false))
                 return;
-            lnkBench.Enabled = false;
+            bench = BenchState.Busy;
+            ApplyTexts();
             try
             {
                 string lang = L.Lang;
                 await Task.Run(delegate { Bench.Install(Bench.SkillsDir, Bench.WorkDir, lang, Bench.FetchFromGitHub); });
-                MessageDialog.Show(this, L.T("/ctrlz est installé", "/ctrlz is installed"), BenchDoneText);
+                bench = BenchState.Done;
             }
             catch (Exception e)
             {
-                MessageDialog.Show(this, L.T("/ctrlz n'a pas été installé", "/ctrlz was not installed"), e.Message);
+                bench = BenchState.Failed;
+                benchError = e.Message;
             }
-            finally { lnkBench.Enabled = true; }
+            ApplyTexts();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -577,42 +640,61 @@ namespace CtrlZ
 
         // --- Screenshots (--screenshot) ----------------------------------------------
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
         public static UsbDisk DemoDisk(long size)
         {
             return new UsbDisk { Number = 2, Model = "SanDisk Ultra USB 3.0", Size = size };
         }
 
-        /// <summary>Puts the window in a given state, or returns the dialog to capture.</summary>
+        /// <summary>Puts the window in a given state, or returns the dialog to capture. States:
+        /// start, business, busy-download, busy-write (busy), busy-verify, done, error,
+        /// bench, bench-busy, bench-done, bench-error, disks, settings, confirm, focus.</summary>
         public Form Demo(string state)
         {
-            if (state == "disk" || state == "confirm") disk = DemoDisk(62L * 1000 * 1000 * 1000);
+            if (state != "start" && state != "" && !state.StartsWith("bench")) disk = DemoDisk(62L * 1000 * 1000 * 1000);
             if (state == "business" || state == "settings")
             {
-                disk = DemoDisk(62L * 1000 * 1000 * 1000);
                 segEdition.Selected = 1;
                 settings = new KeySettings { Company = "Atelier Exemple", KeyId = "cle01", LogUrl = "https://logs.exemple.lan", Token = "0123456789abcdef" };
             }
-            if (state == "busy")
+            if (state.StartsWith("busy"))
             {
-                disk = DemoDisk(62L * 1000 * 1000 * 1000);
-                phase = 1;
-                progressStep = L.T("Écriture de la clé", "Writing the key");
-                progressDone = 612L * 1000 * 1000; progressTotal = 1471L * 1000 * 1000;
+                const long total = 1471L * 1000 * 1000;
+                phase = state == "busy-download" ? 0 : state == "busy-verify" ? 2 : 1;
+                progressStep = phase == 0 ? L.T("Téléchargement de l'image ", "Downloading image ") + "v0.8.1"
+                             : phase == 1 ? L.T("Écriture de la clé", "Writing the key") : L.T("Relecture de contrôle", "Verifying");
+                progressDone = phase == 0 ? 412L * 1000 * 1000 : phase == 1 ? 612L * 1000 * 1000 : 1103L * 1000 * 1000;
+                progressTotal = total;
                 view = View.Busy;
             }
-            if (state == "done") { disk = DemoDisk(62L * 1000 * 1000 * 1000); view = View.Done; }
+            if (state == "done") view = View.Done;
             if (state == "error")
             {
-                disk = DemoDisk(62L * 1000 * 1000 * 1000);
                 status = L.T("Échec : ", "Failed: ") + L.T("GitHub est injoignable : délai d'attente dépassé.", "GitHub is unreachable: the operation timed out.");
                 statusIsError = true;
             }
+            if (state.StartsWith("bench")) segMission.Selected = 1;
+            if (state == "bench-busy") bench = BenchState.Busy;
+            if (state == "bench-done") bench = BenchState.Done;
+            if (state == "bench-error")
+            {
+                bench = BenchState.Failed;
+                benchError = L.T("Impossible de télécharger bench/skill/SKILL.md depuis GitHub (délai d'attente dépassé). Rien n'a été installé.",
+                                 "Could not download bench/skill/SKILL.md from GitHub (the operation timed out). Nothing was installed.");
+            }
             ApplyTexts();
+            if (state == "focus")
+            {   // keyboard focus cues on, as after a Tab press, to check the focus rings
+                SendMessage(Handle, 0x0128 /* WM_UPDATEUISTATE */, (IntPtr)(2 | (1 << 16)) /* UIS_CLEAR, UISF_HIDEFOCUS */, IntPtr.Zero);
+                Activate();
+                btnDisk.Focus();
+            }
             if (state == "confirm")
                 return new MessageDialog(L.T("Effacer cette clé ?", "Erase this key?"), EraseWarning(disk, Edition),
                     L.T("Effacer et écrire", "Erase and write"), L.T("Annuler", "Cancel"), ButtonKind.Danger);
             if (state == "settings") return new SettingsDialog(settings);
-            if (state == "bench") return new MessageDialog(L.T("/ctrlz est installé", "/ctrlz is installed"), BenchDoneText, "OK", null, ButtonKind.Accent);
             if (state == "disks")
             {
                 var list = new System.Collections.Generic.List<UsbDisk> { DemoDisk(62L * 1000 * 1000 * 1000),

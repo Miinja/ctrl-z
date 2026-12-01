@@ -11,6 +11,11 @@ namespace CtrlZ
         [STAThread]
         static int Main(string[] args)
         {
+            // WinForms accessibility of .NET 4.8 (UI Automation, live regions), off by default
+            // for an exe built without a target framework
+            AppContext.SetSwitch("Switch.UseLegacyAccessibilityFeatures", false);
+            AppContext.SetSwitch("Switch.UseLegacyAccessibilityFeatures.2", false);
+            AppContext.SetSwitch("Switch.UseLegacyAccessibilityFeatures.3", false);
             if (args.Length >= 1 && args[0] == "--selftest") return SelfTest(args);
             if (args.Length >= 5 && args[0] == "--fetch")
             {
@@ -34,11 +39,14 @@ namespace CtrlZ
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Theme.Init();
-            if (args.Length >= 2 && args[0] == "--screenshot")
+            bool shot = args.Length >= 2 && args[0] == "--screenshot";
+            int textScale;
+            Theme.Init(shot && args.Length >= 5 ? args[4] : null, shot && args.Length >= 6 && int.TryParse(args[5], out textScale) ? textScale : 0);
+            if (shot)
             {
-                // --screenshot <png> [fr|en] [state]: renders the window (or a dialog) to a
-                // PNG, to check the layout. States: see MainForm.Demo.
+                // --screenshot <png> [fr|en] [state] [light|dark] [text size %]: renders the window
+                // (or a dialog) to a PNG, to check the layout, without animation. States: see MainForm.Demo.
+                Theme.Motion = false;
                 if (args.Length >= 3) L.Lang = args[2] == "fr" ? "fr" : "en";
                 using (var form = new MainForm())
                 {
@@ -115,8 +123,10 @@ namespace CtrlZ
                     }
                 }
                 BenchSelfTest(log);
+                bool contrast = Theme.CheckContrast(log);
+                log.WriteLine("contrast_all: " + contrast);
                 File.WriteAllText(args.Length >= 4 ? args[3] : "selftest.log", log.ToString());
-                return 0;
+                return contrast ? 0 : 3;
             }
             catch (Exception e)
             {
