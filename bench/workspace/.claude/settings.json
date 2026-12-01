@@ -38,7 +38,6 @@
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e sleep infinity)",
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e cat /opt/ctrl-z/repo/config/bench/CLAUDE.fr.md)",
       "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e cat /opt/ctrl-z/repo/config/bench/CLAUDE.en.md)",
-      "Bash(MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e dmesg *)",
       "PowerShell(wsl --status)",
       "PowerShell(wsl.exe --status)",
       "PowerShell(wsl.exe -d CtrlZ -u root -e lsblk)",
@@ -88,9 +87,7 @@
       "PowerShell(wsl.exe -d CtrlZ -u root -e cat /opt/ctrl-z/repo/config/bench/CLAUDE.fr.md)",
       "PowerShell(wsl -d CtrlZ -u root -e cat /opt/ctrl-z/repo/config/bench/CLAUDE.fr.md)",
       "PowerShell(wsl.exe -d CtrlZ -u root -e cat /opt/ctrl-z/repo/config/bench/CLAUDE.en.md)",
-      "PowerShell(wsl -d CtrlZ -u root -e cat /opt/ctrl-z/repo/config/bench/CLAUDE.en.md)",
-      "PowerShell(wsl.exe -d CtrlZ -u root -e dmesg *)",
-      "PowerShell(wsl -d CtrlZ -u root -e dmesg *)"
+      "PowerShell(wsl -d CtrlZ -u root -e cat /opt/ctrl-z/repo/config/bench/CLAUDE.en.md)"
     ],
     "deny": [
       "Bash(*blockdev --setrw*)",
