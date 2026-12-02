@@ -97,6 +97,7 @@ if [ -z "${RECOVERY_KEYMAP:-}" ]; then
   cr_set_conf RECOVERY_KEYMAP "$RECOVERY_KEYMAP"
 fi
 cr_apply_keymap "$RECOVERY_KEYMAP"
+export RECOVERY_KEYMAP
 
 EDITION="$(cr_edition)"
 STATE="${HOME}/.config/ctrl-z"
@@ -104,7 +105,7 @@ mkdir -p "$STATE"
 
 # --- Network -----------------------------------------------------------------------
 # Claude Code needs the Internet for the whole session. A cable just works; otherwise
-# the Wi-Fi is picked in NetworkManager's own menu.
+# the Wi-Fi is picked on a page, or in NetworkManager's own menu where there is no browser.
 if ! cr_online 12; then
   while :; do
     ui_menu net wifi "$(t "Pas de connexion Internet. Claude Code en a besoin pendant toute la session." \
@@ -113,7 +114,7 @@ if ! cr_online 12; then
       retry   "$(t "J'ai branché un câble réseau : réessayer" "I plugged in a network cable: try again")" \
       offline "$(t "Continuer sans connexion" "Continue without a connection")" || net=offline
     case "$net" in
-      wifi)  sudo nmtui-connect || true ;;
+      wifi)  python3 "$CR_REPO/scripts/wifi.py" || sudo nmtui-connect || true ;;
       retry) ;;
       *)     break ;;
     esac
@@ -128,10 +129,14 @@ reload_config
 
 echo
 if [ "$EDITION" = "business" ]; then
-  t "=== Ctrl-Z — édition entreprise ===" "=== Ctrl-Z — business edition ==="
+  t "=== Ctrl-Z $(cr_version) — édition entreprise ===" "=== Ctrl-Z $(cr_version) — business edition ==="
 else
-  t "=== Ctrl-Z — édition particulier ===" "=== Ctrl-Z — personal edition ==="
+  t "=== Ctrl-Z $(cr_version) — édition particulier ===" "=== Ctrl-Z $(cr_version) — personal edition ==="
 fi
+
+# From here on the questions are asked on a page, when the image has a browser.
+trap cr_gui_stop EXIT
+cr_gui_start
 
 # --- What is this session for? -------------------------------------------------------
 ui_menu GOAL recover "$(t "Que voulez-vous faire ?" "What do you want to do?")" \
@@ -320,6 +325,8 @@ fi
 WIN_SUMMARY=""
 if [ "$GOAL" = windows ] && [ -n "$SOURCE" ]; then
   t "Inventaire de Windows sur /dev/$SOURCE (lecture seule)…" "Inventory of Windows on /dev/$SOURCE (read-only)…"
+  cr_gui status "$(t "Inventaire de Windows (lecture seule). Cela peut prendre quelques minutes." \
+                     "Inventory of Windows (read-only). This can take a few minutes.")"
   if WIN_SUMMARY="$(sudo RECOVERY_LANG="$RECOVERY_LANG" "$CR_REPO/scripts/windows-detect.sh" "$SOURCE" "$job_dir/windows")"; then
     printf '%s\n' "$WIN_SUMMARY" | sed 's/^/  /'
   else
@@ -362,6 +369,7 @@ fi
 } > "$job_dir/CLAUDE.md"
 
 # The dialogs are over: start Claude Code on a clean screen.
+cr_gui_stop
 cr_ui_fancy && clear
 
 export RECOVERY_EDITION="$EDITION"
@@ -378,6 +386,10 @@ echo
 
 cd "$job_dir" || exit 1
 [ -n "${CR_NO_CLAUDE:-}" ] && exit 0          # tests stop here
+# Claude's sign-in opens a browser on keys whose image has one; without it, link and code.
+if command -v cage >/dev/null && command -v firefox-esr >/dev/null; then
+  export BROWSER="$CR_REPO/scripts/browser.sh"
+fi
 claude "$@"
 status=$?
 

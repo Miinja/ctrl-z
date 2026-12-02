@@ -1,0 +1,110 @@
+<!doctype html>
+<!-- Questions of the launcher, served by gui.py. Labels come from the disks themselves: text only, never HTML. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ctrl-Z</title>
+<link rel="stylesheet" href="setup.css">
+<style>
+  header { position: absolute; }
+  body { grid-template-rows: 1fr auto; }
+  main { align-content: center; padding-top: 28px; }
+  .hero { width: 110px; height: 110px; margin-bottom: 18px; }
+  .cap { inset: 26px; font-size: 30px; }
+  h1 { max-width: 24em; font-size: 28px; text-wrap: balance; }
+  #lead { white-space: pre-line; }
+  form { width: min(720px, 100%); }
+  #items { max-height: max(150px, calc(100vh - 480px)); margin-top: 22px; padding: 4px; overflow-y: auto; text-align: left; }
+  #items label { display: flex; align-items: baseline; gap: 14px; padding: 13px 18px; margin: 0 0 8px; border: 1px solid #8A857A; border-radius: 12px; background: #fff; cursor: pointer; }
+  #items label:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  #items label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 1px; }
+  #items input { align-self: center; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); outline: none; flex: none; }
+  .what { flex: 1; overflow-wrap: anywhere; }
+  .tag { font: 15px/1.5 "DejaVu Sans Mono", Consolas, monospace; color: var(--soft); }
+  #field { width: min(460px, 100%); margin-top: 24px; padding: 13px 16px; border: 1px solid #8A857A; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; }
+  .buttons { display: flex; justify-content: center; gap: 12px; }
+  .buttons button { margin-top: 22px; min-width: 130px; }
+  footer { padding: 8px 32px 20px; }
+  .busy .arc { animation: turn 1.4s linear infinite; transform-origin: center; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { .busy .arc { animation: none; } }
+</style>
+</head>
+<body class="busy">
+<header aria-hidden="true"><kbd>Ctrl</kbd><kbd>Z</kbd></header>
+<main>
+  <div class="hero" aria-hidden="true">
+    <svg viewBox="0 0 200 200"><circle class="track" cx="100" cy="100" r="94"/><circle class="arc" cx="100" cy="100" r="94" pathLength="100"/></svg>
+    <div class="cap">Z</div>
+  </div>
+  <h1 id="title" aria-live="polite"></h1>
+  <p id="lead"></p>
+  <form id="form" hidden>
+    <div id="items" role="radiogroup" aria-labelledby="title"></div>
+    <input id="field" autocomplete="off" spellcheck="false" aria-labelledby="title">
+    <div class="buttons"><button type="button" class="second" id="no"></button><button id="yes"></button></div>
+  </form>
+</main>
+<footer><p id="quit"></p></footer>
+<script>
+  const fr = location.hash === "#fr", $ = id => document.getElementById(id), say = (f, e) => fr ? f : e;
+  document.documentElement.lang = fr ? "fr" : "en";
+  $("quit").textContent = say("Ctrl+Q ferme cette fenêtre et continue avec les menus texte.", "Ctrl+Q closes this window and continues with the text menus.");
+  let number = 0, question = null;
+
+  function ready() { $("yes").disabled = question.kind === "menu" && !$("items").querySelector(":checked"); }
+  function show(q, status) {
+    question = q;
+    document.body.classList.toggle("busy", !q);
+    $("form").hidden = !q;
+    const text = q ? q.text.trim() : status || say("Un instant…", "One moment…");
+    // first sentence as the title, the rest below
+    const cut = text.match(/^([^\n]+?[.?!])(?:\s+(?=[A-ZÀ-Ý«"])|\n+)([\s\S]+)$/);
+    $("title").textContent = cut ? cut[1] : text; $("lead").textContent = cut ? cut[2] : "";
+    if (!q) return;
+    const menu = q.kind === "menu", field = q.kind === "input" || q.kind === "password";
+    $("items").hidden = !menu; $("field").hidden = !field; $("no").hidden = q.kind === "msg";
+    $("yes").textContent = q.kind === "yesno" ? say("Oui", "Yes") : q.kind === "msg" ? "OK" : say("Continuer", "Continue");
+    $("no").textContent = q.kind === "yesno" ? say("Non", "No") : say("Annuler", "Cancel");
+    $("items").replaceChildren(...(q.items || []).map(([tag, label]) => {
+      const row = document.createElement("label"), radio = document.createElement("input"), what = document.createElement("span"), name = document.createElement("span");
+      radio.type = "radio"; radio.name = "item"; radio.value = tag; radio.onchange = ready;
+      what.className = "what"; what.textContent = label.replace(/\s+/g, " ").trim();
+      name.className = "tag"; name.textContent = /^(sd|nvme|mmcblk|hd|vd|md|dm)/.test(tag) ? tag : "";
+      row.append(radio, what, name);
+      return row;
+    }));
+    $("field").type = q.kind === "password" ? "password" : "text";
+    $("field").value = field ? q.default : "";
+    ready();
+    const first = menu ? $("items").querySelector("input") : field ? $("field") : q.default === "no" ? $("no") : $("yes");
+    if (first) first.focus();
+    if (field) $("field").select();
+  }
+  async function send(value) {
+    const n = number;
+    show(null); $("field").value = "";
+    try { await fetch("answer", { method: "POST", body: JSON.stringify({ number: n, value }) }); } catch {}
+  }
+  $("form").onsubmit = e => {
+    e.preventDefault();
+    if (!question) return;
+    const picked = $("items").querySelector(":checked");
+    if (question.kind === "menu") { if (picked) send(picked.value); }
+    else send(question.kind === "yesno" || question.kind === "msg" ? "yes" : $("field").value);
+  };
+  $("no").onclick = () => send(null);
+  (async () => {
+    show(null);
+    for (;;) {
+      try {
+        const r = await (await fetch("question/" + number)).json();
+        if (r.number !== number) { number = r.number; show(r.question, r.status); }
+      } catch { await new Promise(done => setTimeout(done, 1000)); }
+    }
+  })();
+</script>
+</body>
+</html>

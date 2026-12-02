@@ -55,7 +55,7 @@ This lock is one more safety, not a reason to relax the rules below.
 1. **Never write to the source disk.** No `fsck`, `ntfsfix`, `testdisk` in write mode, `rw`
    mount, or direct repair on the original disk. Work on an image.
 2. **Identify before acting.** The source disk is designated by its **serial number**,
-   confirmed by the technician. `/dev/sdX` names change between boots: re-check the serial
+   picked by the technician in the launcher. `/dev/sdX` names change between boots: re-check the serial
    number before every command that reads the disk. Do not touch the live key or the
    destination drive.
 3. **Clone first** with `ddrescue` into `image/`, with a mapfile.
@@ -74,7 +74,37 @@ This lock is one more safety, not a reason to relax the rules below.
 9. **Never work around a refusal.** If a command is blocked by permissions, do not look
    for an equivalent: explain the need to the technician.
 
+## Ask only useful questions
+
+A question stops the work. Before asking one, look for the answer: in what the technician already
+said, in the job folder's `CLAUDE.md` and `notes.md`, then on the disk. If a
+reasonable choice exists, take it, announce it in one sentence and carry on: you will be
+corrected if needed. Never ask again what has been answered, nor for an agreement to the
+next step this procedure plans. A command that needs approval is simply run, with one sentence
+saying what it does: the approval prompt is the question. Only an irreversible action is
+explained and agreed beforehand.
+
+**What to recover**, without asking for details:
+
+- "AppData", "the user folder", "the profile", "user files", "their files", "everything", a
+  vague answer or no answer: **`profile`**, for all the real accounts of the PC. That is the
+  whole `Users/<name>` folder: Desktop, Documents, Pictures, Videos, Music, Downloads,
+  OneDrive, Favorites, and in `AppData` the data of the applications (browsers, mail,
+  messaging, notes, game saves, business software, settings). Caches and temporary files
+  are left out automatically by `profile-exclude.txt`. Do not ask which applications, which
+  folders, which accounts, or whether caches are wanted.
+- "Photos", "videos", "documents" only: **`media`**.
+- Specific files (name, type, period): `profile`, starting with them. Look for them
+  yourself.
+
+**Ask only** if the answer changes what you do and you cannot find it: the disk or the
+destination is not certain, space is short, the disk is getting worse, the volume is
+encrypted, an action is irreversible, or a step of this procedure requires an
+agreement. One short question, with the choice you recommend.
+
 ## Standard workflow
+
+
 
 ### 1. Identify
 
@@ -83,8 +113,9 @@ lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,FSTYPE,MOUNTPOINTS
 sudo smartctl -a /dev/sdX        # or: sudo nvme smart-log /dev/nvmeXn1
 ```
 
-Have the technician confirm which disk is the source (serial number) and which drive is
-the destination. Check that the destination has more free space than the size of the
+The source and the destination were picked in the launcher: check that the serial number is
+the one in the folder's `CLAUDE.md`. Ask for a confirmation only if it differs or if no disk
+was designated. Check that the destination has more free space than the size of the
 source disk (`df -h "$RECOVERY_JOB_DIR"`). If not, stop.
 
 **Redirection.** At start-up the technician picked "Recover files" or "Diagnose Windows".
@@ -119,9 +150,8 @@ technician, the copy will be made on another PC.
 ### 3. Clone
 
 **Priority rescue** (degraded or dying disk). The technician types nothing and picks no
-mode: you decide and run the steps. Ask in plain words what the customer needs (their whole
-profile: documents, desktop, browsers, mail, game saves, settings; their photos, videos and
-documents; or both). That gives `profile`, `media`, or both one after the other. Always on
+mode: you decide and run the steps. The target is `profile`, `media`, or both one after the other (see "Ask
+only useful questions"). Always on
 `image/image.img` and `image/image.map`, plans in `image/plan/`:
 
 0. Preparation (new job only; if `image/image.map` exists, this is a resume: do not

@@ -12,6 +12,17 @@ Assert (Test-AutoMountOff 1) 'automount off when NoAutoMount is 1'
 Assert (-not (Test-AutoMountOff 0)) 'automount on when NoAutoMount is 0'
 Assert (-not (Test-AutoMountOff $null)) 'automount on when NoAutoMount is missing'
 
+Assert ((Get-AdminCommand 'automount-off' '') -match 'mountvol.exe'' /N.*mountvol.exe'' /R') 'automount-off runs /N then /R'
+Assert ((Get-AdminCommand 'bind' '2-3.1') -match 'usbipd.exe'' bind --busid 2-3.1;') 'bind names the dock'
+foreach ($bad in @('2-3; calc', '', '--all', "2-3'")) {
+    $refused = $false
+    try { Get-AdminCommand 'bind' $bad | Out-Null } catch { $refused = $true }
+    Assert $refused "administrator bind refuses bus id [$bad]"
+}
+$refused = $false
+try { Get-AdminCommand 'format C:' '' | Out-Null } catch { $refused = $true }
+Assert $refused 'unknown administrator task refused'
+
 $state = '{"Devices":[{"BusId":"2-4","Description":"JMicron USB","PersistedGuid":null,"ClientIPAddress":null},{"BusId":"3-1","Description":"Realtek RTL9210","PersistedGuid":"aaaa-bbbb","ClientIPAddress":"172.20.0.2"}]}'
 $devices = @(ConvertFrom-UsbipdState $state)
 Assert ($devices.Count -eq 2) 'usbipd state gives two devices'

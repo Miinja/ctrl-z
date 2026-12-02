@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- First screen of the key's sign-in (browser.sh): signin.html#<fr|en>&<version>&<sign-in address>. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ctrl-Z</title>
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<header><kbd aria-hidden="true">Ctrl</kbd><kbd aria-hidden="true">Z</kbd><span id="version"></span></header>
+<main>
+  <div class="hero" aria-hidden="true">
+    <svg viewBox="0 0 200 200"><circle class="track" cx="100" cy="100" r="94"/><circle class="arc" cx="100" cy="100" r="94" pathLength="100"/></svg>
+    <div class="cap">Z</div>
+  </div>
+  <h1 id="title"></h1>
+  <p id="lead"></p>
+  <a id="go"></a>
+</main>
+<footer><p id="mail"></p><p id="quit"></p></footer>
+<script>
+  const texts = {
+    fr: { title: "Connectez votre compte Claude", lead: "Claude vous accompagnera pendant toute l'intervention. Cette fenêtre se fermera une fois la connexion faite.",
+          go: "Se connecter", mail: "Un lien ou un code reçu par e-mail ? Ouvrez votre messagerie ici, dans un nouvel onglet : Ctrl+T. Ce navigateur n'enregistre rien sur la clé.",
+          quit: "Vous préférez le lien et le code ? Ctrl+Q ferme cette fenêtre.", bad: "Adresse de connexion manquante. Ctrl+Q ferme cette fenêtre." },
+    en: { title: "Connect your Claude account", lead: "Claude will guide you through the whole job. This window closes once you are signed in.",
+          go: "Sign in", mail: "Received a link or a code by e-mail? Open your mailbox here, in a new tab: Ctrl+T. This browser stores nothing on the key.",
+          quit: "Prefer the link and code? Ctrl+Q closes this window.", bad: "The sign-in address is missing. Ctrl+Q closes this window." }
+  };
+  const [, code, version, address] = location.hash.match(/^#(fr|en)&([^&]*)&(.*)$/) || [];
+  const lang = code || "en", t = texts[lang], go = document.getElementById("go");
+  document.documentElement.lang = lang;
+  for (const id of ["title", "lead", "go", "mail", "quit"]) document.getElementById(id).textContent = t[id];
+  document.getElementById("version").textContent = version || "";
+  if (/^https:\/\/[a-z.]+\/([a-z]+\/)?oauth\/authorize\?/.test(address)) {
+    go.href = address;
+    go.focus();
+    go.addEventListener("click", () => document.body.classList.add("leaving"));
+  } else {
+    document.getElementById("lead").textContent = t.bad;
+  }
+</script>
+</body>
+</html>

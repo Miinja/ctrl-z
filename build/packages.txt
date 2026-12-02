@@ -61,6 +61,12 @@ firmware-amd-graphics
 cifs-utils
 smbclient
 rclone
+# Browser for the Claude sign-in (scripts/browser.sh): one full-screen window, no desktop
+cage
+firefox-esr
+fonts-dejavu-core
+fonts-inter
+libpam-systemd
 # Tools
 sudo
 git

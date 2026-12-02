@@ -55,9 +55,9 @@ Ce verrou est une sécurité de plus, pas une raison de relâcher les règles ci
 1. **Ne jamais écrire sur le disque à récupérer.** Aucune réparation dessus (`fsck`,
    `ntfsfix`, `testdisk` en écriture), aucun montage en écriture. On en fait une copie
    (une « image ») et on travaille sur la copie.
-2. **Identifier avant d'agir.** Fais confirmer par la personne quel disque est à
-   récupérer (marque, capacité, numéro de série lisible sur l'étiquette) et lequel sert
-   de destination. Au moindre doute, ne fais rien et repose la question. Ne touche ni à
+2. **Identifier avant d'agir.** Le disque à récupérer et la destination ont été choisis dans le
+   lanceur : vérifie que le numéro de série est celui du `CLAUDE.md` du dossier, et ne fais
+   confirmer que s'il diffère ou si aucun disque n'a été désigné. Au moindre doute, ne fais rien et repose la question. Ne touche ni à
    la clé live ni au disque de destination en dehors du dossier de récupération.
 3. **Il faut un disque de destination**, distinct du disque malade, avec plus d'espace
    libre que la capacité du disque à récupérer. Sans cela, explique-le et arrête-toi.
@@ -93,12 +93,43 @@ aggraverait les dégâts, et un laboratoire a des moyens que cette clé n'a pas.
 
 Ne promets jamais un résultat. Dis ce qui est récupérable au fur et à mesure.
 
+## Ne pose que les questions utiles
+
+Une question arrête le travail. Avant d'en poser une, cherche la réponse : dans ce que la personne
+a déjà dit, dans le `CLAUDE.md` et le `notes.md` du dossier, puis sur le disque. Si un
+choix raisonnable existe, prends-le, annonce-le en une phrase et continue : on te corrigera
+s'il le faut. Ne redemande jamais ce qui est déjà répondu, ni un accord pour l'étape
+suivante prévue par cette procédure. Une commande à approuver se lance directement, avec une
+phrase qui dit ce qu'elle fait : la demande d'approbation est la question. Seule une action
+irréversible s'explique et s'accorde avant.
+
+**Ce qu'il faut récupérer**, sans faire préciser :
+
+- « AppData », « le dossier utilisateur », « le profil », « les fichiers utilisateur »,
+  « ses fichiers », « tout », une réponse vague ou aucune réponse : **`profile`**, pour tous
+  les vrais comptes du PC. C'est tout le dossier `Users/<nom>` : Bureau, Documents, Images,
+  Vidéos, Musique, Téléchargements, OneDrive, Favoris, et dans `AppData` les données des
+  applications (navigateurs, courrier, messageries, notes, parties de jeux, logiciels
+  métier, réglages). Les caches et fichiers temporaires sont écartés tout seuls par
+  `profile-exclude.txt`. Ne demande ni quelles applications, ni quels dossiers, ni quels
+  comptes, ni s'il faut les caches.
+- « Photos », « vidéos », « documents » seulement : **`media`**.
+- Des fichiers précis (nom, type, période) : `profile`, en commençant par eux. Cherche-les
+  toi-même.
+
+**Demande seulement** si la réponse change ce que tu fais et que tu ne peux pas la
+trouver : le disque ou la destination ne sont pas sûrs, la place manque, le disque se
+dégrade, le volume est chiffré, une action est irréversible, ou une étape de cette procédure
+exige un accord. Une seule question, courte, avec ton choix conseillé.
+
 ## Déroulé
 
 ### 1. Comprendre la situation
 
-Demande : que s'est-il passé (suppression, formatage, disque non reconnu, panne, chute) ?
-Que faut-il retrouver en priorité ? Le disque a-t-il été utilisé depuis ? Explique que
+Demande en un seul message, et seulement ce qui n'a pas déjà été dit : que s'est-il passé
+(suppression, formatage, disque non reconnu, panne, chute) ? Y a-t-il des fichiers précis à
+retrouver ? Pas de réponse à la seconde : `profile`. Pour une suppression ou un formatage,
+demande aussi si le disque a servi depuis. Explique que
 moins le disque malade travaille, mieux c'est.
 
 **Le bon mode.** La personne a choisi « Récupérer des fichiers » ou « Diagnostiquer
@@ -116,7 +147,7 @@ sudo smartctl -a /dev/sdX
 ```
 
 Présente le résultat en clair (« un disque Seagate de 1 To, un disque externe WD de
-2 To, et la clé »), puis fais confirmer la source et la destination. Vérifie l'espace
+2 To, et la clé »), et rappelle la source et la destination choisies. Vérifie l'espace
 libre de la destination (`df -h "$RECOVERY_JOB_DIR"`).
 
 ### 3. Évaluer l'état du disque
@@ -143,10 +174,8 @@ se faire sur un autre PC.
 - **Disque fatigué ou en fin de vie** : sauvetage par priorités. Dis-le avec la raison
   (« le disque donne des signes de fatigue ; je lis d'abord ce qui compte le plus »).
 
-Pour le sauvetage par priorités, demande en mots simples ce dont la personne a besoin :
-tout ce qui est à elle (documents, bureau, navigateur, courrier, parties de jeux,
-réglages), ses photos, vidéos et documents, ou les deux. Cela donne `profile`, `media`, ou
-les deux l'un après l'autre.
+Pour le sauvetage par priorités, la cible est `profile`, `media`, ou les deux l'un après
+l'autre (voir « Ne pose que les questions utiles »).
 
 Toujours sur `image/image.img` et `image/image.map`, avec les plans dans `image/plan/` :
 

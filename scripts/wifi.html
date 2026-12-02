@@ -1,0 +1,145 @@
+<!doctype html>
+<!-- Wi-Fi choice of the key, served by wifi.py. Network names come from the air: text only, never HTML. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ctrl-Z</title>
+<link rel="stylesheet" href="setup.css">
+<style>
+  header { position: absolute; }
+  body { grid-template-rows: 1fr auto; }
+  main { align-content: start; padding-top: 28px; }
+  #rescan { margin-top: 16px; padding: 11px 28px; }
+  footer { padding: 8px 32px 20px; }
+  .done footer { visibility: hidden; }
+  .hero { width: 120px; height: 120px; margin-bottom: 20px; }
+  .cap { inset: 28px; font-size: 32px; }
+  form, #list { width: min(460px, 100%); }
+  #list { margin-top: 24px; max-height: max(170px, calc(100vh - 500px)); overflow-y: auto; border: 1px solid #8A857A; border-radius: 12px; background: #fff; text-align: left; }
+  #list:empty { display: none; }
+  #list button { display: flex; margin: 0; font-weight: 400; align-items: center; gap: 14px; width: 100%; padding: 13px 18px; border: 0; border-radius: 0; background: none; color: var(--ink); text-align: left; }
+  #list button + button { border-top: 1px solid var(--track); }
+  #list button:hover:not(:disabled) { background: var(--page); }
+  #list button:focus-visible { outline-offset: -3px; }
+  #list button:disabled { color: var(--soft); cursor: default; }
+  .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note { font-size: 15px; color: var(--soft); }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 18px; }
+  .bars i { width: 4px; border-radius: 2px; background: var(--track); }
+  .bars i.on { background: var(--ink); }
+  form { margin-top: 24px; text-align: left; }
+  label { display: block; margin-bottom: 6px; }
+  #password { width: 100%; padding: 13px 16px; border: 1px solid #8A857A; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; }
+  .check { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .buttons { display: flex; justify-content: center; gap: 12px; }
+  #status { margin-top: 16px; min-height: 1.5em; }
+  #status.error { color: #9B2C1F; }
+  .busy .arc { animation: turn 1.4s linear infinite; transform-origin: center; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  .done .arc { stroke: #2E7D4F; stroke-dashoffset: 0; animation: none; }
+  .done .cap { border-color: #2E7D4F; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { .busy .arc { animation: none; } }
+</style>
+</head>
+<body>
+<header aria-hidden="true"><kbd>Ctrl</kbd><kbd>Z</kbd></header>
+<main>
+  <div class="hero" aria-hidden="true">
+    <svg viewBox="0 0 200 200"><circle class="track" cx="100" cy="100" r="94"/><circle class="arc" cx="100" cy="100" r="94" pathLength="100"/></svg>
+    <div class="cap">Z</div>
+  </div>
+  <h1 id="title"></h1>
+  <p id="lead"></p>
+  <div id="list"></div>
+  <form id="form" hidden>
+    <div id="secret">
+      <label for="password" id="passwordLabel"></label>
+      <input id="password" type="password" autocomplete="off" spellcheck="false" maxlength="64">
+      <label class="check"><input type="checkbox" id="show"><span id="showLabel"></span></label>
+    </div>
+    <div class="buttons"><button type="button" class="second" id="back"></button><button id="join"></button></div>
+  </form>
+  <div class="buttons"><button type="button" class="second" id="rescan"></button></div>
+  <p id="status" role="status"></p>
+</main>
+<footer><p id="quit"></p></footer>
+<script>
+  const fr = location.hash === "#fr", $ = id => document.getElementById(id), say = (f, e) => fr ? f : e;
+  document.documentElement.lang = fr ? "fr" : "en";
+  const pick = say("Choisissez un réseau Wi-Fi", "Choose a Wi-Fi network");
+  const why = say("Claude a besoin d'Internet pendant toute l'intervention.", "Claude needs the Internet for the whole job.");
+  $("passwordLabel").textContent = say("Mot de passe du réseau", "Network password");
+  $("showLabel").textContent = say("Afficher le mot de passe", "Show the password");
+  $("back").textContent = say("Autre réseau", "Other network");
+  $("join").textContent = say("Se connecter", "Connect");
+  $("rescan").textContent = say("Actualiser", "Refresh");
+  $("quit").textContent = say("Réseau masqué ou d'entreprise ? Ctrl+Q ferme cette fenêtre et ouvre le menu texte. Le mot de passe n'est pas gardé après l'arrêt du PC.",
+                              "Hidden or company network? Ctrl+Q closes this window and opens the text menu. The password is not kept once the PC is off.");
+  let chosen = null;
+
+  function status(text, error) { $("status").textContent = text; $("status").className = error ? "error" : ""; }
+  function busy(on) {
+    document.body.classList.toggle("busy", on);
+    for (const b of document.querySelectorAll("button, input")) b.disabled = on || b.dataset.off === "1";
+  }
+  function listing() {
+    chosen = null;
+    $("title").textContent = pick; $("lead").textContent = why;
+    $("form").hidden = true; $("list").hidden = $("rescan").hidden = false;
+    $("password").value = ""; $("show").checked = false; $("password").type = "password";
+  }
+  function choose(n) {
+    chosen = n; status("");
+    $("title").textContent = n.name; $("lead").textContent = "";
+    $("list").hidden = $("rescan").hidden = true; $("form").hidden = false;
+    $("secret").hidden = n.kind === "open";
+    if (n.kind === "open") $("lead").textContent = say("Réseau sans mot de passe : ce qui y circule n'est pas protégé par le Wi-Fi.", "No password: the Wi-Fi does not protect what travels on it.");
+    (n.kind === "open" ? $("join") : $("password")).focus();
+  }
+  function row(n) {
+    const b = document.createElement("button"), name = document.createElement("span"), bars = document.createElement("span"), note = document.createElement("span");
+    b.type = "button"; name.className = "name"; bars.className = "bars"; note.className = "note";
+    name.textContent = n.name;
+    note.textContent = n.kind === "open" ? say("ouvert", "open") : n.kind === "unsupported" ? say("menu texte", "text menu") : "";
+    for (let i = 0; i < 4; i++) { const s = document.createElement("i"); s.style.height = 6 + 4 * i + "px"; if (n.signal > i * 25) s.className = "on"; bars.append(s); }
+    bars.setAttribute("role", "img"); bars.setAttribute("aria-label", say("signal ", "signal ") + n.signal + " %");
+    if (n.kind === "unsupported") { b.disabled = true; b.dataset.off = "1"; }
+    b.onclick = () => choose(n);
+    b.append(name, note, bars);
+    return b;
+  }
+  async function load(path) {
+    busy(true); status(say("Recherche des réseaux…", "Looking for networks…"));
+    let found = [], failed = false;
+    try { const r = await fetch(path); failed = !r.ok; if (r.ok) found = await r.json(); } catch { failed = true; }
+    $("list").replaceChildren(...found.map(row));
+    busy(false);
+    status(found.length ? "" : failed ? say("La recherche a échoué. Actualisez, ou fermez avec Ctrl+Q.", "The search failed. Refresh, or close with Ctrl+Q.")
+      : say("Aucun réseau trouvé. Vérifiez que le Wi-Fi du PC est allumé, puis actualisez.", "No network found. Check the PC's Wi-Fi is on, then refresh."), !found.length);
+    const first = $("list").querySelector("button:not(:disabled)"); if (first) first.focus();
+  }
+  $("show").onchange = () => { $("password").type = $("show").checked ? "text" : "password"; };
+  $("back").onclick = () => { listing(); status(""); };
+  $("rescan").onclick = () => load("rescan");
+  $("form").onsubmit = async e => {
+    e.preventDefault();
+    const n = chosen, password = $("password").value;
+    if (n.kind === "wpa-psk" && new TextEncoder().encode(password).length < 8) { status(say("Ce mot de passe a au moins 8 caractères.", "This password has at least 8 characters."), true); return; }
+    busy(true); status(say("Connexion…", "Connecting…"));
+    let ok = false;
+    try { const r = await fetch("connect", { method: "POST", body: JSON.stringify({ ssid: n.ssid, kind: n.kind, password }) }); ok = (await r.json()).ok; } catch {}
+    if (ok) {
+      document.body.classList.replace("busy", "done"); $("form").hidden = true;
+      $("title").textContent = say("Connecté", "Connected"); $("lead").textContent = n.name; status("");
+    } else {
+      busy(false); status(say("Connexion impossible. Vérifiez le mot de passe, puis réessayez.", "Could not connect. Check the password, then try again."), true);
+      if (n.kind !== "open") { $("password").focus(); $("password").select(); }
+    }
+  };
+  listing(); load("networks");
+</script>
+</body>
+</html>

@@ -126,6 +126,11 @@ namespace CtrlZ
                         log.WriteLine("update_persistence_intact: " + (System.Text.Encoding.ASCII.GetString(back) == "PERSISTENCE-DATA"));
                     }
                 }
+                var iso = new byte[65536];
+                System.Text.Encoding.ASCII.GetBytes("Ctrl-Z (business) v0.10.0".PadRight(128)).CopyTo(iso, 32768 + 574);
+                log.WriteLine("key_version: " + (Imaging.KeyVersion(iso) == "v0.10.0" && Imaging.KeyEdition(iso) == "business"));
+                System.Text.Encoding.ASCII.GetBytes("Ctrl-Z (personal)".PadRight(128)).CopyTo(iso, 32768 + 574);
+                log.WriteLine("key_version_old: " + (Imaging.KeyVersion(iso) == null && Imaging.KeyEdition(iso) == "personal"));
                 BenchSelfTest(log);
                 bool contrast = Theme.CheckContrast(log);
                 log.WriteLine("contrast_all: " + contrast);

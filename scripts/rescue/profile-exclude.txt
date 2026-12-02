@@ -15,6 +15,16 @@ appdata/local/crashdumps/*
 */gpucache/*
 */service worker/cachestorage/*
 */cache2/*
+*/shadercache/*
+*/grshadercache/*
+*/dawncache/*
+*/crashpad/*
+
+# Graphics drivers
+appdata/local/d3dscache/*
+appdata/local/nvidia/dxcache/*
+appdata/local/nvidia/glcache/*
+appdata/local/amd/dxcache/*
 
 # Applications
 appdata/roaming/microsoft/teams/cache/*

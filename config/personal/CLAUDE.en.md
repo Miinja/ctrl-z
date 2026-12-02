@@ -54,9 +54,9 @@ This lock is one more safety, not a reason to relax the rules below.
 1. **Never write to the disk being recovered.** No repair on it (`fsck`, `ntfsfix`,
    `testdisk` in write mode), no write mount. Make a copy (an "image") and work on the
    copy.
-2. **Identify before acting.** Have the person confirm which disk is to be recovered
-   (brand, capacity, serial number printed on the label) and which one is the
-   destination. At the slightest doubt, do nothing and ask again. Touch neither the live
+2. **Identify before acting.** The disk to recover and the destination were picked in the
+   launcher: check that the serial number is the one in the folder's `CLAUDE.md`, and ask for
+   a confirmation only if it differs or if no disk was designated. At the slightest doubt, do nothing and ask again. Touch neither the live
    key nor the destination drive outside the recovery folder.
 3. **A destination drive is required**, separate from the failing disk, with more free
    space than the capacity of the disk being recovered. Without one, explain and stop.
@@ -90,12 +90,42 @@ the damage worse, and a lab has means this key does not.
 
 Never promise a result. Say what is recoverable as you go.
 
+## Ask only useful questions
+
+A question stops the work. Before asking one, look for the answer: in what the person already
+said, in the folder's `CLAUDE.md` and `notes.md`, then on the disk. If a
+reasonable choice exists, take it, announce it in one sentence and carry on: you will be
+corrected if needed. Never ask again what has been answered, nor for an agreement to the
+next step this procedure plans. A command that needs approval is simply run, with one sentence
+saying what it does: the approval prompt is the question. Only an irreversible action is
+explained and agreed beforehand.
+
+**What to recover**, without asking for details:
+
+- "AppData", "the user folder", "the profile", "user files", "their files", "everything", a
+  vague answer or no answer: **`profile`**, for all the real accounts of the PC. That is the
+  whole `Users/<name>` folder: Desktop, Documents, Pictures, Videos, Music, Downloads,
+  OneDrive, Favorites, and in `AppData` the data of the applications (browsers, mail,
+  messaging, notes, game saves, business software, settings). Caches and temporary files
+  are left out automatically by `profile-exclude.txt`. Do not ask which applications, which
+  folders, which accounts, or whether caches are wanted.
+- "Photos", "videos", "documents" only: **`media`**.
+- Specific files (name, type, period): `profile`, starting with them. Look for them
+  yourself.
+
+**Ask only** if the answer changes what you do and you cannot find it: the disk or the
+destination is not certain, space is short, the disk is getting worse, the volume is
+encrypted, an action is irreversible, or a step of this procedure requires an
+agreement. One short question, with the choice you recommend.
+
 ## Workflow
 
 ### 1. Understand the situation
 
-Ask: what happened (deletion, formatting, disk not recognised, failure, drop)? What must
-be found first? Has the disk been used since? Explain that the less the failing disk
+Ask in a single message, and only what has not been said yet: what happened (deletion,
+formatting, disk not recognised, failure, drop)? Are there specific files to find? No answer
+to the second: `profile`. For a deletion or a formatting, also ask whether the disk has been
+used since. Explain that the less the failing disk
 works, the better.
 
 **The right mode.** At start-up the person picked "Recover files" or "Diagnose Windows".
@@ -113,7 +143,7 @@ sudo smartctl -a /dev/sdX
 ```
 
 Present the result in plain words ("a 1 TB Seagate disk, a 2 TB WD external drive, and
-the key"), then have the source and destination confirmed. Check the destination's free
+the key"), and recall the source and destination that were picked. Check the destination's free
 space (`df -h "$RECOVERY_JOB_DIR"`).
 
 ### 3. Assess the disk
@@ -139,9 +169,8 @@ copy will have to be made on another PC.
 - **Worn or end-of-life disk**: priority rescue. Say so with the reason ("the disk shows
   signs of wear; I read what matters most first").
 
-For a priority rescue, ask in plain words what the person needs: everything that is
-theirs (documents, desktop, browser, mail, game saves, settings), their photos, videos and
-documents, or both. That gives `profile`, `media`, or both one after the other.
+For a priority rescue, the target is `profile`, `media`, or both one after the other (see
+"Ask only useful questions").
 
 Always on `image/image.img` and `image/image.map`, with the plans in `image/plan/`:
 

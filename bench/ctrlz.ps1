@@ -12,9 +12,11 @@
 #   attach    hands a dock to CtrlZ (it must have been shared once by an administrator)
 #   detach    gives it back to Windows
 #   drives    Windows drives with a letter (possible destinations)
+#   automount-off, install-usbipd, install-wsl, update-wsl
+#             one fixed administrator command each: Windows asks the person (UAC)
 #
-# Never changes Windows automount, never runs `usbipd bind` (admin: the command is
-# returned for the user), never touches any other WSL distribution.
+# Administrator commands only go through Invoke-Admin: fixed commands, each accepted by the
+# person in Windows' own prompt. Never touches any other WSL distribution.
 
 param(
     [Parameter(Position = 0)][string]$Command,
@@ -53,6 +55,21 @@ function Test-VirtualizationError([string]$text) {
     return $text -match 'HCS_E_HYPERV_NOT_INSTALLED|0x80370102|enablevirtualization|Virtual Machine Platform|Plateforme de machine virtuelle|Plateforme d.ordinateur virtuel'
 }
 
+# The only administrator commands: fixed text, full paths; the bus id is checked.
+function Get-AdminCommand([string]$task, [string]$busId) {
+    $sys = Join-Path $env:SystemRoot 'System32'
+    switch ($task) {
+        'automount-off' { return "& '$sys\mountvol.exe' /N; if (`$LASTEXITCODE) { exit 1 }; & '$sys\mountvol.exe' /R; exit `$LASTEXITCODE" }
+        'install-wsl'   { return "& '$sys\wsl.exe' --install --no-distribution; exit `$LASTEXITCODE" }
+        'update-wsl'    { return "& '$sys\wsl.exe' --update; exit `$LASTEXITCODE" }
+        'bind'          {
+            if ($busId -notmatch '^\d+-\d+(\.\d+)*$') { throw "Invalid bus id: $busId" }
+            return "& '$env:ProgramFiles\usbipd-win\usbipd.exe' bind --busid $busId; exit `$LASTEXITCODE"
+        }
+    }
+    throw "Unknown administrator task: $task"
+}
+
 function Test-SettingsOutdated([string]$installed, [string]$repo) {
     if (-not $repo) { return $false }
     return $installed -ne $repo
@@ -67,6 +84,9 @@ function Get-BashRunner([string]$script) {
 }
 
 if ($NoRun) { return }
+
+# Programs installed during this session (usbipd-win) are found without restarting the app.
+$env:Path = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'), $env:Path) -join ';'
 
 # UTF-8 without BOM: Claude Code reads UTF-8 (accents in messages), and native output
 # (usbipd, wsl with WSL_UTF8) is decoded as UTF-8 too.
@@ -127,6 +147,19 @@ function Exit-IfVirtualizationOff($out) {
 }
 function Test-Usbipd { return [bool](Get-Command usbipd -ErrorAction SilentlyContinue) }
 
+# Runs one administrator command; Windows asks the person first.
+function Invoke-Admin([string]$task, [string]$busId) {
+    $code = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes((Get-AdminCommand $task $busId)))
+    try {
+        $p = Start-Process "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Verb RunAs -Wait -PassThru -ArgumentList "-NoProfile -EncodedCommand $code"
+    } catch {
+        Exit-Error 'Autorisation Windows refusee : rien n''a ete fait.' 'Windows permission refused: nothing was done.' @{ refused = $true }
+    }
+    if ($p.ExitCode -ne 0) {
+        Exit-Error "La commande administrateur a echoue (code $($p.ExitCode))." "The administrator command failed (code $($p.ExitCode))." $null
+    }
+}
+
 # Runs a bash script as root in CtrlZ (see Get-BashRunner).
 function Invoke-InDistro([string]$script) {
     return & wsl.exe -d $Distro -u root --exec bash -c (Get-BashRunner $script) 2>&1
@@ -151,6 +184,12 @@ function Get-Device([string]$id) {
     return $d
 }
 
+function Get-NoAutoMount {
+    $mount = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\mountmgr' -Name NoAutoMount -ErrorAction SilentlyContinue
+    if ($mount) { return $mount.NoAutoMount }
+    return $null
+}
+
 function Read-FirstLine([string]$path) {
     if (-not (Test-Path -LiteralPath $path)) { return '' }
     return "$(Get-Content -LiteralPath $path -TotalCount 1)".Trim()
@@ -161,9 +200,7 @@ function Read-FirstLine([string]$path) {
 try {
     switch ($Command) {
         'check' {
-            $mount = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\mountmgr' -Name NoAutoMount -ErrorAction SilentlyContinue
-            $noAuto = $null
-            if ($mount) { $noAuto = $mount.NoAutoMount }
+            $noAuto = Get-NoAutoMount
             $wsl = Test-Wsl
             $distro = $wsl -and (Test-Distro)
             $installed = Read-FirstLine (Join-Path $WorkDir 'settings-version')
@@ -182,17 +219,17 @@ try {
         }
         'setup' {
             if (-not (Test-Wsl)) {
-                Exit-Error 'WSL absent : lancer "wsl --install" en administrateur, redemarrer, puis recommencer.' `
-                           'WSL missing: run "wsl --install" as administrator, restart, then try again.' `
-                           @{ admin_command = 'wsl --install --no-distribution' }
+                Exit-Error 'WSL absent : lancer la commande install-wsl, redemarrer le PC, puis recommencer.' `
+                           'WSL missing: run the install-wsl command, restart the PC, then try again.' `
+                           @{ next = 'install-wsl' }
             }
             if (-not (Test-Distro)) {
                 $out = & wsl.exe --install Debian --name $Distro --no-launch 2>&1
                 if ($LASTEXITCODE -ne 0 -or -not (Test-Distro)) {
                     Exit-IfVirtualizationOff $out
-                    Exit-Error "Creation de la distribution $Distro impossible. WSL 2.4 ou plus est necessaire (option --name) : lancer cette commande en administrateur, puis recommencer." `
-                               "Could not create the $Distro distribution. WSL 2.4 or later is needed (--name option): run this command as administrator, then try again." `
-                               @{ detail = (Get-Tail $out); admin_command = 'wsl --update' }
+                    Exit-Error "Creation de la distribution $Distro impossible. WSL 2.4 ou plus est necessaire (option --name) : lancer la commande update-wsl, puis recommencer." `
+                               "Could not create the $Distro distribution. WSL 2.4 or later is needed (--name option): run the update-wsl command, then try again." `
+                               @{ detail = (Get-Tail $out); next = 'update-wsl' }
                 }
             }
             # setup-wsl.sh next to this script (repository checkout); otherwise (copy in
@@ -210,15 +247,34 @@ try {
             }
             Exit-Ok @{ ok = $true }
         }
+        'automount-off' {
+            if (-not (Test-AutoMountOff (Get-NoAutoMount))) { Invoke-Admin 'automount-off' '' }
+            $off = Test-AutoMountOff (Get-NoAutoMount)
+            if (-not $off) { Exit-Error 'Le montage automatique est toujours actif.' 'Automount is still on.' $null }
+            Exit-Ok @{ automount_off = $off }
+        }
+        'install-usbipd' {
+            # Its installer asks for the permission itself.
+            $out = & winget install --exact --id dorssel.usbipd-win --accept-package-agreements --accept-source-agreements 2>&1
+            $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + $env:Path
+            if (-not (Test-Usbipd)) { Exit-Error 'Installation d''usbipd-win impossible.' 'Could not install usbipd-win.' @{ detail = (Get-Tail $out) } }
+            Exit-Ok @{ ok = $true }
+        }
+        'install-wsl' {
+            Invoke-Admin 'install-wsl' ''
+            Exit-Ok @{ ok = $true; restart = $true }
+        }
+        'update-wsl' {
+            Invoke-Admin 'update-wsl' ''
+            Exit-Ok @{ ok = $true }
+        }
         'devices' {
             Exit-Ok @{ devices = @(Get-UsbDevices) }
         }
         'attach' {
             $d = Get-Device $BusId
             if (-not $d.shared) {
-                Exit-Error "Dock $BusId jamais autorise : lancer cette commande une fois dans un PowerShell administrateur, puis recommencer." `
-                           "Dock $BusId never allowed: run this command once in an administrator PowerShell, then try again." `
-                           @{ admin_command = "usbipd bind --busid $BusId" }
+                Invoke-Admin 'bind' $BusId  # once per dock
             }
             if (-not $d.attached) {
                 & wsl.exe -d $Distro -u root --exec true *> $null  # usbipd needs the WSL VM running
@@ -259,8 +315,8 @@ try {
             Exit-Ok @{ drives = $drives }
         }
         default {
-            Exit-Error 'Commande inconnue. Commandes : check, setup, devices, attach, detach, drives.' `
-                       'Unknown command. Commands: check, setup, devices, attach, detach, drives.' $null
+            Exit-Error 'Commande inconnue. Commandes : check, setup, devices, attach, detach, drives, automount-off, install-usbipd, install-wsl, update-wsl.' `
+                       'Unknown command. Commands: check, setup, devices, attach, detach, drives, automount-off, install-usbipd, install-wsl, update-wsl.' $null
         }
     }
 } catch {

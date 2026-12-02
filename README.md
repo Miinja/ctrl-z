@@ -65,7 +65,7 @@ the [releases](https://github.com/Miinja/ctrl-z/releases).
 
 | | Minimum | Recommended |
 |---|---|---|
-| Capacity | 4 GB | 32 GB |
+| Capacity | 8 GB | 32 GB |
 | Interface | USB 2.0 | USB 3.0 or newer |
 
 - The image takes about 1.5 GB and the installer requires 2 GB free after it.
@@ -153,18 +153,24 @@ sign-in, the settings and the logs. After a reboot the key is ready.
 
 ## Usage
 
-The assistant is driven with the arrow keys and Enter. To start it again after leaving it,
+The assistant is driven with the arrow keys and Enter. From the goal (step 4) on, the
+questions are full screen, with the mouse or the keyboard, when the image contains the
+browser (**not tried on a key yet**); Ctrl+Q goes back to the text menus. To start it again after leaving it,
 type `ctrlz`.
 
 1. **Language and keyboard**, asked once.
-2. **Network**: cable detected automatically, otherwise a Wi-Fi menu.
+2. **Network**: cable detected automatically, otherwise the Wi-Fi is picked on a full-screen
+   page (**not tried yet**), with the text menu as a fallback.
 3. **Update** of the key.
 4. **Goal**: recover files, or diagnose a Windows installation that no longer boots.
 5. **Disk to recover**, picked from a list (size, model, connection, serial number), locked
    read-only at once.
 6. **Destination**, among the partitions of the other disks; a destination too small is
    flagged.
-7. Claude Code starts in the job folder, with these choices as established facts.
+7. Claude Code starts in the job folder, with these choices as established facts. When a
+   sign-in is needed, a browser opens full screen and closes once it is done; it stores
+   nothing on the key. Ctrl+Q closes it: Claude then offers the link and code. (Keys whose
+   image contains the browser; **not tried yet**.)
 
 In the business edition the assistant also asks for the technician and the job reference;
 when the session ends, the logs and `report.md` go to the server (later if the key is
@@ -229,16 +235,16 @@ versions, Sleuth Kit, PhotoRec) is always offered.
   at the very start and says what to do.
 - The Claude desktop app with its Code tab (or Claude Code on the command line) and a
   Claude account.
-- **Windows automount turned off**: `mountvol /N` as administrator, and once `mountvol /R`
-  to forget drive letters already remembered. That way Windows never mounts the
-  customer's disk.
+- **Windows automount turned off**: `/ctrlz` does it, with your agreement in Windows' own
+  window (`mountvol /N`, then `/R` to forget drive letters already remembered). New disks
+  then no longer get a letter automatically on this PC.
 
 At every start `/ctrlz` checks Windows automount, WSL, the `CtrlZ` distribution,
 usbipd-win and the version of the folder's guard-rails. Virtualization is only hinted at
 in advance (is a hypervisor running?): it is diagnosed when the WSL setup fails
-(`HCS_E_HYPERV_NOT_INSTALLED`). What is
-missing is installed after your OK: the distribution and its tools automatically;
-usbipd-win and WSL with administrator rights (you are given the command); virtualization
+(`HCS_E_HYPERV_NOT_INSTALLED`). What is missing
+is installed after your approval: the distribution, its tools, usbipd-win and WSL (Windows
+then asks for permission); virtualization
 only in the BIOS/UEFI.
 
 ### Installation
@@ -251,9 +257,8 @@ folder, with Claude's guard-rails). Run it again to update the guard-rails.
 
 Open the `Ctrl-Z` folder in the Code tab, accept the folder trust prompt the first time
 (without it, the folder's guard-rails and log do not apply), then type `/ctrlz`. Claude
-runs the commands, you approve with one click those that touch the disk; you only type
-the few administrator commands yourself (`mountvol`, `usbipd bind`, installing WSL or
-usbipd-win). Five steps:
+runs the commands, you approve with one click those that touch the disk; for what needs the administrator, you answer
+Yes to the Windows prompt (**not tried on the workshop PC yet**). Five steps:
 
 1. **Checks** of the PC, then a short intake interview before the disk is plugged in.
 2. **The customer's disk**: you pick it from the list; it is handed to WSL and locked
@@ -353,7 +358,7 @@ publishes the release. File names are fixed (`ctrl-z-personal.iso`, `ctrl-z-busi
 - [x] Procedures for both editions and /ctrlz, in English and French
 - [x] Key used for real: written by the installer, booted on a real PC, data recovered and Windows diagnosed with Claude
 - [x] Images — built and published by GitHub on every release; boot also tested in a virtual machine (BIOS and UEFI, plain and encrypted persistence, memtest86+)
-- [x] Start-up assistant — used for real, and tested in a virtual machine (read-only lock, not-enough-space warning). Wi-Fi menu **not tested**
+- [x] Start-up assistant — used for real, and tested in a virtual machine (read-only lock, not-enough-space warning). Wi-Fi (page and text menu) **not tested**
 - [x] Windows installer — used for real; copy, settings, read-back and download resume also tested on a file. "Update" on a real key: **not tried yet**
 - [x] Priority rescue — unit tests, and a full rescue on an NTFS image on every push: partial copy mounted read-only, targeted files checked by SHA-256, caches never read, damaged MFT and unreadable areas handled
 - [x] Windows diagnosis — used for real, and tested on a fake Windows disk (fabricated registry and BCD, event logs from a real Windows 11, BitLocker unlocked read-only)

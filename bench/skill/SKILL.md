@@ -9,8 +9,8 @@ description: Récupération de données à l'atelier et diagnostic Windows sur l
    Speak that language from now on.
 2. **Shell**: use your Bash tool if you have one (Git Bash), otherwise your PowerShell
    tool; never cmd, a script file or anything else. You run the commands; the person
-   approves with a click those that touch a disk. Never ask them to type a command,
-   except the administrator ones the procedure names.
+   approves with a click those that touch a disk. Never ask them to type a command, except
+   the few the procedure names.
    - Bash: write `$USERPROFILE`, never `%USERPROFILE%`. A single Linux tool:
      `MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e <tool> …` (no shell). Anything else
      (pipes, redirections, `cd`, several commands) on standard input:
@@ -31,17 +31,16 @@ description: Récupération de données à l'atelier et diagnostic Windows sur l
    `bash.exe` if it is installed somewhere unusual, then quit and relaunch the Claude app.
    Never have the person type the commands instead. Otherwise it is the procedure's
    step 1 check: read every field as the procedure says. Anything missing (WSL,
-   usbipd-win, virtualization, automount still on) is installed or fixed only after the
-   person's OK, with the commands the procedure gives.
+   usbipd-win, virtualization, automount still on) is installed or fixed by running the
+   `ctrlz.ps1` command the procedure names, without asking first: the person approves it.
 4. **Procedure**: read
    `\\wsl.localhost\CtrlZ\opt\ctrl-z\repo\config\bench\CLAUDE.<lang>.md` in full and
    follow it to the letter. If your file tool refuses or fails on that path, read it with
    `cat /opt/ctrl-z/repo/config/bench/CLAUDE.<lang>.md` in the single-tool form above.
-   If it is missing (no `CtrlZ` distribution yet, or not set up), first run, with the
-   person's OK, the same command with `setup` instead of `check` (timeout 600000 ms;
+   If it is missing (no `CtrlZ` distribution yet, or not set up), first run the same command with `setup` instead of `check` (timeout 600000 ms;
    warn that it takes several minutes), then `check` again, then read it. If `setup`
    fails, read `detail` first: `HCS_E_HYPERV_NOT_INSTALLED` (or `virtualization` false)
    means the processor's virtualization or the Windows feature "Virtual Machine
    Platform" is off (BIOS/UEFI, then Windows Features), never an old WSL. If `setup`
-   answers with `admin_command` (WSL missing or too old), give that command to the person
-   to run in an administrator PowerShell, never run it yourself, and stop until it is done.
+   answers with `next` (WSL missing or too old), run the same script with that command;
+   Windows asks the person for permission. After `install-wsl`, have the PC restarted.

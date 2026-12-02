@@ -28,6 +28,11 @@ class PlanTest(unittest.TestCase):
             "Users/Ana/AppData/Local/Temp/x.tmp": False,
             "Users/Ana/AppData/Local/Google/Chrome/User Data/Default/Cache/Cache_Data/f_01": False,
             "Users/Ana/AppData/Roaming/Mozilla/Firefox/Profiles/p/places.sqlite": True,
+            "Users/Ana/AppData/Local/Google/Chrome/User Data/Default/Login Data": True,
+            "Users/Ana/AppData/Local/Microsoft/Outlook/ana.ost": True,
+            "Users/Ana/AppData/Local/Google/Chrome/User Data/ShaderCache/data_1": False,
+            "Users/Ana/AppData/Local/NVIDIA/DXCache/a.nvph": False,
+            "Users/Ana/AppData/Local/NVIDIA/settings.xml": True,
             "Users/Public/Music/a.mp3": False,
             "Windows/a.txt": False,
         }

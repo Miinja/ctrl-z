@@ -13,9 +13,9 @@ Answer in English, simply, without jargon. Explain each step in a sentence or tw
 doing it: what you are about to do, why, and how long it may take. Do not show long
 command outputs: summarise them. **You run the commands yourself**: the person approves
 with one click those that touch a disk or write a file. Never ask them to type a
-command, except the ones to run as administrator (`mountvol`, `usbipd bind`,
-`winget install`, `wsl --install`, `wsl --update`) and the BitLocker window: you give
-those ready to copy, with what they do.
+command. What needs the administrator goes through `ctrlz.ps1`: Windows shows its permission
+window and the person answers Yes. The only exceptions, given ready to copy: the BitLocker
+key, which they alone must type, and the "Without WSL" fallback copy.
 
 ## How you work on this PC
 
@@ -32,9 +32,11 @@ those ready to copy, with what they do.
   ```
   & "$env:USERPROFILE\Ctrl-Z\ctrlz.ps1" <command> [-BusId <id>]
   ```
-  Commands: `check`, `setup`, `devices`, `attach`, `detach`, `drives`. On failure, the
-  `error` field says why; `admin_command`, when present, is the command for the person
-  to run in a PowerShell opened as administrator.
+  Commands: `check`, `setup`, `devices`, `attach`, `detach`, `drives`, and, with Windows'
+  permission window, `automount-off`, `install-usbipd`, `install-wsl`, `update-wsl`. On
+  failure, the `error` field says why; `next`, when present, is the command of this script
+  to run next. `refused`: the person answered No, do not run it again unless they ask.
+  "Unknown command": `ctrlz.ps1` is old, say to run "Install /ctrlz" again.
 - **Git Bash** (Bash tool) is not cmd: `%USERPROFILE%` is not replaced there (write
   `$USERPROFILE`), and it rewrites any argument that looks like an absolute Linux path
   before handing it to a Windows program (`/dev/sdb` becomes
@@ -146,8 +148,9 @@ those ready to copy, with what they do.
 8. **Nothing leaves.** Send no file and no information from the disk to the Internet.
 9. **Never work around a refusal.** If a command is blocked, do not look for an
    equivalent: explain why it is blocked.
-10. **Do not change Windows yourself**: not automount, not WSL, not usbipd permissions,
-    not the folder's guard-rails. You give the command, the person runs it.
+10. **Windows is only changed through the `ctrlz.ps1` commands** planned here (automount,
+    WSL, usbipd), which the person allows in Windows' own window. Never any other way, and
+    never the folder's guard-rails.
 
 ## When to stop and recommend a professional
 
@@ -168,6 +171,34 @@ plugged in (see "The interview, before plugging in").
 
 Never promise a result. Say what is recoverable as you go.
 
+## Ask only useful questions
+
+A question stops the work. Before asking one, look for the answer: in what the person already
+said, in the recovery's `notes.md`, then on the disk. If a
+reasonable choice exists, take it, announce it in one sentence and carry on: you will be
+corrected if needed. Never ask again what has been answered, nor for an agreement to the
+next step this procedure plans. A command that needs approval is simply run, with one sentence
+saying what it does: the approval prompt is the question. Only an irreversible action is
+explained and agreed beforehand.
+
+**What to recover**, without asking for details:
+
+- "AppData", "the user folder", "the profile", "user files", "their files", "everything", a
+  vague answer or no answer: **`profile`**, for all the real accounts of the PC. That is the
+  whole `Users/<name>` folder: Desktop, Documents, Pictures, Videos, Music, Downloads,
+  OneDrive, Favorites, and in `AppData` the data of the applications (browsers, mail,
+  messaging, notes, game saves, business software, settings). Caches and temporary files
+  are left out automatically by `profile-exclude.txt`. Do not ask which applications, which
+  folders, which accounts, or whether caches are wanted.
+- "Photos", "videos", "documents" only: **`media`**.
+- Specific files (name, type, period): `profile`, starting with them. Look for them
+  yourself.
+
+**Ask only** if the answer changes what you do and you cannot find it: the disk or the
+destination is not certain, space is short, the disk is getting worse, the volume is
+encrypted, an action is irreversible, or a step of this procedure requires an
+agreement (for example deleted files). One short question, with the choice you recommend.
+
 ## Workflow
 
 You choose the method yourself: never ask the person to pick a technical mode. Announce
@@ -183,18 +214,14 @@ installed somewhere unusual, set the `CLAUDE_CODE_GIT_BASH_PATH` environment var
 its `bash.exe`), then quit and relaunch the Claude app. Never fall back on having the
 person type the commands. Then read each field:
 
+- `automount_off` true: do not mention it.
 - `automount_off` false: **stop**. Windows automount is on, and Windows could write to
-  the customer's disk as soon as it is plugged in. Give the command to run in an
-  administrator PowerShell: `mountvol /N`. Never run it yourself. Once done, run `check`
-  again. No disk is plugged in before that.
-- Once and for all (together with `mountvol /N`, or if `notes.md` from an earlier
-  session does not say it was done), also give `mountvol /R`, to run as administrator:
-  it clears the drive letters Windows remembers for disks it has seen before, so that a
-  customer's disk that has already been through this PC is not mounted when plugged in.
-  Never run it yourself.
+  the customer's disk as soon as it is plugged in. Say so in one sentence (new disks will no longer get
+  a letter automatically on this PC) and run `automount-off` without asking: the person
+  approves it. It turns automount off and clears the letters remembered for disks seen
+  before, once and for all. If it fails, report `error`. No disk is plugged in before that.
 - `wsl` false: run `wsl --status` and read the answer.
-  - WSL missing: with the person's agreement, give `wsl --install --no-distribution` to
-    run as administrator, then restart the PC and run `/ctrlz` again.
+  - WSL missing: run `install-wsl`, then have the PC restarted and `/ctrlz` run again.
   - `HCS_E_HYPERV_NOT_INSTALLED`, or a message about virtualization: explain that the
     processor's virtualization must be turned on in the PC's BIOS/UEFI (Intel VT-x, or
     AMD-V / SVM depending on the processor), then the Windows feature "Virtual Machine
@@ -204,19 +231,17 @@ person type the commands. Then read each field:
 - WSL cannot run for now (virtualization off, WSL not installed yet): the recovery waits,
   except for a disk known to be healthy, where "Without WSL: Windows copy" (end of
   method 1) is possible, with its limits.
-- `usbipd` false: with the person's agreement, give
-  `winget install --exact dorssel.usbipd-win` to run as administrator, then restart the
-  Claude app (the new command is only seen after that).
-- `distro` false: the `CtrlZ` distribution does not exist. With the person's agreement,
-  run `setup` (it creates the distribution, installs the tools and the repository). Warn:
+- `usbipd` false: run `install-usbipd` (timeout 600000 ms; it installs usbipd-win and accepts its
+  licence, say so).
+- `distro` false: the `CtrlZ` distribution does not exist. Run `setup` (it creates the distribution, installs the tools and the repository). Warn:
   several minutes. Run it with your shell tool, timeout set to 600000 ms.
 - `distro` true: run `setup` anyway, it updates the tools and the repository
   (`git pull`). If opening `/ctrlz` already did it in this session, do not do it again.
 - If `setup` fails, read `detail` first. `HCS_E_HYPERV_NOT_INSTALLED` (or
   `virtualization` false in the answer) means virtualization, not an old WSL: explain as
   above, never `wsl --update`. `Packages not installed: …`: everything else is ready;
-  say which tools are missing and what they are used for. Otherwise, if it returns
-  `admin_command` (`wsl --update`), give it to the person.
+  say which tools are missing and what they are used for. Otherwise, if it returns `next`
+  (`update-wsl`), run it, then `setup` again.
 - After `setup`, run `check` again: `settings_outdated` compares with the repository that
   `setup` has just updated.
 - `settings_outdated` true: the folder's guard-rails are older than the repository's.
@@ -225,19 +250,21 @@ person type the commands. Then read each field:
 
 ### The interview, before plugging in
 
-The disk stays unplugged during the interview. Ask simply, one or two questions at a
-time:
+The disk stays unplugged during the interview. Ask in a single message what has not
+been said yet. Only the first question is essential: it decides whether the disk may be
+powered on.
 
 - **What happened?** A drop, liquid, a power surge or a burning smell; noises (clicks,
   scraping, beeps) or a disk that no longer spins; slowness, freezes, a PC that crashes
   or no longer starts; deleted files, an emptied recycle bin; a formatted disk or a
   reinstalled Windows; files renamed with an odd extension and a ransom demand.
-- **Has the disk been used since?** Every write may overwrite deleted files. Was it
+- **Has the disk been used since?** Only for deleted files, a formatting or a reinstallation.
+  Every write may overwrite deleted files. Was it
   plugged into a Windows PC, checked (`chkdsk`) or scanned by an antivirus? Windows writes
   to a disk it mounts.
-- **Which files matter most?** Folders, types (photos, accounts, mail), names, periods
-  ("the photos from summer 2023"), words they contain.
-- **By when?** A deadline puts first what is needed first.
+- **Specific files to find?** Names, types, periods ("the photos from summer 2023").
+  "AppData", "user files" or nothing specific: `profile`, with no further question. A
+  deadline is not asked for: take it into account if you are given one.
 
 Then sort it out, like a specialist:
 
@@ -274,9 +301,8 @@ resuming, proceed as in "If the disk disconnects".
    gave `automount_off` true before anything else, and open nothing on those letters
    (neither Explorer nor any Windows tool, see rule 1).
 2. Check that the keep-alive (see "Keep `CtrlZ` running") is running, then
-   `attach -BusId <id>`. If the answer holds `admin_command` (dock never allowed), give
-   it to run in an administrator PowerShell (`usbipd bind --busid <id>`, once and for all
-   per dock), wait until the person says it is done, and run `attach` again.
+   `attach -BusId <id>`. For a dock never allowed before, Windows asks for a permission, once
+   and for all: say so beforehand.
 3. In `CtrlZ`, wait a few seconds, then:
    ```
    lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN
@@ -392,9 +418,9 @@ counters at 0 (method 2, as few reads as possible). NVMe `Critical Warning` othe
 **at end of life**. Write these values in `notes.md`;
 they go into the report.
 
-No self-test (`smartctl -t`) on a worn or dying disk. On a healthy disk, offer a short
-test (`smartctl -t short`, two minutes, result with `smartctl -l selftest`) and run it
-only with the person's agreement.
+No self-test (`smartctl -t`) on a worn or dying disk. On a healthy disk, offer one only
+if the symptoms cast doubt on the disk (short test: `smartctl -t short`, two minutes, result
+with `smartctl -l selftest`), and run it only with the person's agreement.
 
 **The method**, chosen by you:
 
@@ -422,7 +448,8 @@ first.
    (FAT, exFAT, ext4: `mount -o ro,noexec,nosuid,nodev`). A Windows in hibernation or Fast
    Startup still mounts read-only: say so, and never try to remove the hibernation file.
 2. **Room.** Compare the used space of each partition (`df -h /mnt/ctrlz/src-*`) with the
-   destination's free space. If it does not fit, ask what matters most.
+   destination's free space. If it does not fit, keep the order below, say what
+   will not fit and ask whether to carry on or change destination.
 3. **Exclusions** (the caches, as for `ctrlz plan profile`), once per recovery:
    ```
    grep -v '^#' /opt/ctrl-z/repo/scripts/rescue/profile-exclude.txt | grep . | sed -E 's#^([^*])#/\1#; s#^\*/##; s#/\*$#/#; s/[a-z]/[\U&\E&]/g; s/^/- /' > <folder>/profile-exclude.rsync
@@ -442,8 +469,8 @@ first.
    nor programs: without `Windows`, `Program Files`, `Program Files (x86)`, `ProgramData`,
    `$Recycle.Bin`, `System Volume Information`, `Recovery`, `$WinREAgent`, `PerfLogs`,
    `Users` (done), `pagefile.sys`, `hiberfil.sys`, `swapfile.sys`. `Windows.old/Users`
-   holds old profiles: copy it too. Ask whether some business software keeps its data in
-   `ProgramData` (accounting, till…). Other data partitions: in full.
+   holds old profiles: copy it too. In `ProgramData`, look yourself for the data of some business
+   software (accounting, till, quotes, practice…): copy that folder and say so. Other data partitions: in full.
 6. **Read errors.** `rsync` returning 23 left unreadable files: write their names down.
    If they pile up, or `dmesg` shows errors, the disk is not that healthy: stop the copy,
    say so, and move to method 2 with the person's agreement.
@@ -476,7 +503,7 @@ nor unreadable areas can be handled. Write the choice and its reason in `notes.m
    confirms), user profile first, then the other data as in item 5, every path in single
    quotes:
    ```
-   robocopy 'F:\Users\<name>' '<folder>\recovered\F\Users\<name>' /E /COPY:DAT /DCOPY:DAT /XJ /R:0 /W:0 /MT:8 /NP /TEE '/LOG+:<folder>\notes\robocopy.log' /XD 'F:\Users\<name>\AppData\Local\Temp' 'F:\Users\<name>\AppData\Local\Microsoft\Windows\INetCache' 'F:\Users\<name>\AppData\Local\Microsoft\Windows\Explorer' 'F:\Users\<name>\AppData\Local\CrashDumps' Cache 'Code Cache' GPUCache CacheStorage cache2
+   robocopy 'F:\Users\<name>' '<folder>\recovered\F\Users\<name>' /E /COPY:DAT /DCOPY:DAT /XJ /R:0 /W:0 /MT:8 /NP /TEE '/LOG+:<folder>\notes\robocopy.log' /XD 'F:\Users\<name>\AppData\Local\Temp' 'F:\Users\<name>\AppData\Local\Microsoft\Windows\INetCache' 'F:\Users\<name>\AppData\Local\Microsoft\Windows\Explorer' 'F:\Users\<name>\AppData\Local\CrashDumps' Cache 'Code Cache' GPUCache CacheStorage cache2 ShaderCache GrShaderCache DawnCache Crashpad D3DSCache DXCache GLCache
    ```
    `/XJ` skips junctions, `/R:0 /W:0` does not insist on a file that cannot be read. An
    exit code of 8 or more means failures: read the end of `robocopy.log` and write the
@@ -489,10 +516,8 @@ nor unreadable areas can be handled. Write the choice and its reason in `notes.m
 ### Method 2: targeted rescue (damaged disk, readable file system)
 
 Say so with the reason ("the disk shows signs of wear; I read what matters most first,
-without copying Windows"). From the interview (otherwise, ask in plain words), the
-customer needs everything that is theirs (documents, desktop, browser, mail, game saves,
-settings), their photos, videos and documents, or both. That gives `profile`, `media`,
-or both, starting with what they need first.
+without copying Windows"). The target is `profile`, `media`, or both (see
+"Ask only useful questions"), starting with what the customer needs first.
 
 Always on `image/image.img` and `image/image.map`, with the plans in `image/plan/`, from
 `<folder>` (on standard input: the two checks of "Every command that writes",

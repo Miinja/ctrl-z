@@ -15,6 +15,9 @@ cr_edition() {
   esac
 }
 
+# Version of the image (its git tag), fixed when it is built.
+cr_version() { cat /usr/share/ctrl-z/version 2>/dev/null || true; }
+
 # --- Settings block --------------------------------------------------------------
 # The installer cannot create a Linux partition from Windows. It therefore drops the
 # settings (the future /etc/ctrl-z/config.env) in a small raw block right

@@ -527,7 +527,14 @@ namespace CtrlZ
                     return;
                 }
                 edition = Imaging.KeyEdition(keyStart) ?? edition;   // keep the key's own edition
-                if (!MessageDialog.Ask(this, L.T("Mettre à jour cette clé ?", "Update this key?"),
+                string latest = localImage != null ? Path.GetFileName(localImage) : null;
+                Enabled = false;   // the version check may take a few seconds
+                try { if (latest == null) latest = await Task.Run(delegate { return Releases.Latest(edition).Tag; }); }
+                catch (Exception) { }   // only informative here: the download itself reports the error
+                finally { Enabled = true; }
+                string versions = L.T("Version de la clé : ", "Key version: ") + (Imaging.KeyVersion(keyStart) ?? L.T("inconnue (clé ancienne)", "unknown (older key)"))
+                                + "\n" + L.T("Version à écrire : ", "Version to write: ") + (latest ?? L.T("inconnue (GitHub injoignable)", "unknown (GitHub unreachable)")) + "\n\n";
+                if (!MessageDialog.Ask(this, L.T("Mettre à jour cette clé ?", "Update this key?"), versions +
                         L.T("Le système de la clé sera remplacé par la dernière version de l'édition « " + EditionName(edition) + " ».\n\n"
                           + "La connexion au compte Claude, les réglages, les journaux et la partition CTRL-Z sont conservés.",
                             "The key's system will be replaced by the latest version of the " + EditionName(edition) + " edition.\n\n"

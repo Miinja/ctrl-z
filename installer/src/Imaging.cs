@@ -131,6 +131,16 @@ namespace CtrlZ
             return app.Contains("(BUSINESS)") ? "business" : app.Contains("(PERSONAL)") ? "personal" : null;
         }
 
+        /// <summary>Version of the image on the key, from the ISO's application identifier, or null on images built before it was written there.</summary>
+        public static string KeyVersion(byte[] start)
+        {
+            const int appId = 32768 + 574;
+            if (start.Length < appId + 128) return null;
+            string app = Encoding.ASCII.GetString(start, appId, 128).Trim('\0', ' ');
+            int i = app.IndexOf(") v", StringComparison.OrdinalIgnoreCase);
+            return i < 0 ? null : app.Substring(i + 2).ToLowerInvariant();
+        }
+
         /// <summary>True when the image and its settings area end before the key's own partitions.</summary>
         public static bool FitsBefore(long imageLength, long dataStart)
         {

@@ -13,10 +13,10 @@ Réponds en français, simplement, sans jargon. Explique chaque étape en une ou
 phrases avant de la faire : ce que tu vas faire, pourquoi, combien de temps ça peut
 prendre. N'affiche pas de longues sorties de commandes : résume-les. **C'est toi qui
 lances les commandes** : la personne approuve d'un clic celles qui touchent à un disque
-ou écrivent un fichier. Ne lui demande jamais de taper une commande, sauf celles à lancer
-en administrateur (`mountvol`, `usbipd bind`, `winget install`, `wsl --install`,
-`wsl --update`) et la fenêtre BitLocker : tu les lui donnes prêtes à copier, avec ce
-qu'elles font.
+ou écrivent un fichier. Ne lui demande jamais de taper une commande. Ce qui
+exige l'administrateur passe par `ctrlz.ps1` : Windows affiche sa fenêtre d'autorisation, la
+personne répond Oui. Seules exceptions, données prêtes à copier : la clé BitLocker, qu'elle
+seule doit saisir, et la copie de secours « Sans WSL ».
 
 ## Comment tu travailles sur ce poste
 
@@ -33,9 +33,12 @@ qu'elles font.
   ```
   & "$env:USERPROFILE\Ctrl-Z\ctrlz.ps1" <commande> [-BusId <id>]
   ```
-  Commandes : `check`, `setup`, `devices`, `attach`, `detach`, `drives`. En cas d'échec,
-  le champ `error` dit pourquoi ; `admin_command`, s'il est présent, est la commande à
-  faire lancer par la personne dans un PowerShell ouvert en administrateur.
+  Commandes : `check`, `setup`, `devices`, `attach`, `detach`, `drives`, et, avec la fenêtre
+  d'autorisation de Windows, `automount-off`, `install-usbipd`, `install-wsl`,
+  `update-wsl`. En cas d'échec, le champ `error` dit pourquoi ; `next`, s'il est présent,
+  est la commande de ce script à lancer ensuite. `refused` : la personne a répondu Non, ne
+  relance pas sans qu'elle le demande. « Commande inconnue » : `ctrlz.ps1` est ancien, dis
+  de relancer « Installer /ctrlz ».
 - **Git Bash** (outil Bash) n'est pas cmd : `%USERPROFILE%` n'y est pas remplacé (écris
   `$USERPROFILE`), et il réécrit tout argument qui ressemble à un chemin absolu Linux
   avant de le passer à un programme Windows (`/dev/sdb` devient
@@ -154,9 +157,9 @@ qu'elles font.
 8. **Rien ne sort.** N'envoie aucun fichier ni aucune information du disque sur Internet.
 9. **Ne jamais contourner un refus.** Si une commande est bloquée, ne cherche pas
    d'équivalent : explique pourquoi elle l'est.
-10. **Ne modifie pas Windows toi-même** : ni le montage automatique, ni WSL, ni les
-    autorisations usbipd, ni les garde-fous du dossier. Tu donnes la commande, la
-    personne la lance.
+10. **Windows ne se modifie que par les commandes de `ctrlz.ps1`** prévues ici (montage
+    automatique, WSL, usbipd), que la personne autorise dans la fenêtre de Windows. Jamais
+    autrement, et jamais les garde-fous du dossier.
 
 ## Quand s'arrêter et conseiller un professionnel
 
@@ -178,6 +181,35 @@ brancher »).
 
 Ne promets jamais un résultat. Dis ce qui est récupérable au fur et à mesure.
 
+## Ne pose que les questions utiles
+
+Une question arrête le travail. Avant d'en poser une, cherche la réponse : dans ce que la personne
+a déjà dit, dans le `notes.md` de la récupération, puis sur le disque. Si un
+choix raisonnable existe, prends-le, annonce-le en une phrase et continue : on te corrigera
+s'il le faut. Ne redemande jamais ce qui est déjà répondu, ni un accord pour l'étape
+suivante prévue par cette procédure. Une commande à approuver se lance directement, avec une
+phrase qui dit ce qu'elle fait : la demande d'approbation est la question. Seule une action
+irréversible s'explique et s'accorde avant.
+
+**Ce qu'il faut récupérer**, sans faire préciser :
+
+- « AppData », « le dossier utilisateur », « le profil », « les fichiers utilisateur »,
+  « ses fichiers », « tout », une réponse vague ou aucune réponse : **`profile`**, pour tous
+  les vrais comptes du PC. C'est tout le dossier `Users/<nom>` : Bureau, Documents, Images,
+  Vidéos, Musique, Téléchargements, OneDrive, Favoris, et dans `AppData` les données des
+  applications (navigateurs, courrier, messageries, notes, parties de jeux, logiciels
+  métier, réglages). Les caches et fichiers temporaires sont écartés tout seuls par
+  `profile-exclude.txt`. Ne demande ni quelles applications, ni quels dossiers, ni quels
+  comptes, ni s'il faut les caches.
+- « Photos », « vidéos », « documents » seulement : **`media`**.
+- Des fichiers précis (nom, type, période) : `profile`, en commençant par eux. Cherche-les
+  toi-même.
+
+**Demande seulement** si la réponse change ce que tu fais et que tu ne peux pas la
+trouver : le disque ou la destination ne sont pas sûrs, la place manque, le disque se
+dégrade, le volume est chiffré, une action est irréversible, ou une étape de cette procédure
+exige un accord (par exemple les fichiers supprimés). Une seule question, courte, avec ton choix conseillé.
+
 ## Déroulé
 
 Tu choisis toi-même la méthode : ne demande jamais à la personne de choisir un mode
@@ -194,18 +226,15 @@ inhabituel, de mettre dans la variable d'environnement `CLAUDE_CODE_GIT_BASH_PAT
 chemin de son `bash.exe`), puis de quitter et relancer l'appli Claude. Ne te rabats
 jamais sur des commandes tapées par la personne. Puis lis chaque champ :
 
+- `automount_off` vrai : n'en parle pas.
 - `automount_off` faux : **arrête-toi**. Le montage automatique de Windows est actif, et
-  Windows pourrait écrire sur le disque du client dès son branchement. Donne la commande
-  à lancer dans un PowerShell administrateur : `mountvol /N`. Ne la lance jamais
-  toi-même. Une fois faite, relance `check`. Aucun disque ne se branche avant.
-- Une fois pour toutes (en même temps que `mountvol /N`, ou si `notes.md` d'une séance
-  précédente ne dit pas que c'est fait), donne aussi `mountvol /R`, à lancer en
-  administrateur : il efface les lettres que Windows garde en mémoire pour les disques
-  déjà vus, pour qu'un disque de client déjà passé par ce PC ne soit pas monté à son
-  branchement. Ne la lance jamais toi-même.
+  Windows pourrait écrire sur le disque du client dès son branchement. Dis-le en une
+  phrase (les nouveaux disques n'auront plus de lettre automatiquement sur ce PC) et lance
+  `automount-off` sans poser de question : la personne l'approuve. Il coupe le montage
+  automatique et efface les lettres gardées pour les disques déjà vus, une fois pour toutes.
+  S'il échoue, rapporte `error`. Aucun disque ne se branche avant.
 - `wsl` faux : lance `wsl --status` et lis la réponse.
-  - WSL absent : avec l'accord de la personne, donne `wsl --install --no-distribution` à
-    lancer en administrateur, puis redémarrer le PC et relancer `/ctrlz`.
+  - WSL absent : lance `install-wsl`, puis fais redémarrer le PC et relancer `/ctrlz`.
   - `HCS_E_HYPERV_NOT_INSTALLED`, ou un message sur la virtualisation : explique qu'il
     faut activer la virtualisation du processeur dans le BIOS/UEFI du PC (Intel VT-x,
     ou AMD-V / SVM selon le processeur), puis la fonctionnalité Windows « Plateforme de
@@ -215,11 +244,9 @@ jamais sur des commandes tapées par la personne. Puis lis chaque champ :
 - WSL ne peut pas tourner pour l'instant (virtualisation coupée, WSL pas encore
   installé) : la récupération attend, sauf pour un disque reconnu sain, où « Sans WSL :
   copie sous Windows » (fin de la méthode 1) est possible, avec ses limites.
-- `usbipd` faux : avec l'accord de la personne, donne
-  `winget install --exact dorssel.usbipd-win` à lancer en administrateur, puis redémarrer
-  l'appli Claude (la nouvelle commande n'est vue qu'après).
-- `distro` faux : la distribution `CtrlZ` n'existe pas. Avec l'accord de la personne,
-  lance `setup` (il crée la distribution, installe les outils et le dépôt). Préviens :
+- `usbipd` faux : lance `install-usbipd` (délai 600000 ms ; il installe usbipd-win et accepte sa
+  licence, dis-le).
+- `distro` faux : la distribution `CtrlZ` n'existe pas. Lance `setup` (il crée la distribution, installe les outils et le dépôt). Préviens :
   plusieurs minutes. Lance-le avec ton outil de shell, délai fixé à 600000 ms.
 - `distro` vrai : lance quand même `setup`, il met à jour les outils et le dépôt
   (`git pull`). Si l'ouverture de `/ctrlz` l'a déjà fait dans cette séance, ne le refais
@@ -227,8 +254,8 @@ jamais sur des commandes tapées par la personne. Puis lis chaque champ :
 - Si `setup` échoue, lis d'abord `detail`. `HCS_E_HYPERV_NOT_INSTALLED` (ou
   `virtualization` faux dans la réponse) veut dire virtualisation, pas un WSL trop
   ancien : explique comme ci-dessus, jamais `wsl --update`. `Packages not installed: …` :
-  tout le reste est prêt ; dis quels outils manquent et à quoi ils servent. Sinon, s'il
-  renvoie `admin_command` (`wsl --update`), donne-la à la personne.
+  tout le reste est prêt ; dis quels outils manquent et à quoi ils servent. Sinon, s'il renvoie `next` (`update-wsl`),
+  lance-le, puis `setup` de nouveau.
 - Après `setup`, relance `check` : `settings_outdated` compare avec le dépôt que `setup`
   vient de mettre à jour.
 - `settings_outdated` vrai : les garde-fous du dossier sont plus anciens que ceux du
@@ -237,19 +264,21 @@ jamais sur des commandes tapées par la personne. Puis lis chaque champ :
 
 ### L'entretien, avant de brancher
 
-Le disque reste débranché pendant l'entretien. Pose les questions simplement, une ou
-deux à la fois :
+Le disque reste débranché pendant l'entretien. Pose en un seul message ce qui n'a pas
+déjà été dit. Seule la première question est indispensable : elle décide si le disque peut
+être mis sous tension.
 
 - **Que s'est-il passé ?** Chute, liquide, surtension ou odeur de brûlé ; bruits (clics,
   grattements, bips) ou disque qui ne tourne plus ; lenteurs, gels, PC qui plante ou ne
   démarre plus ; fichiers supprimés, corbeille vidée ; disque formaté ou Windows
   réinstallé ; fichiers renommés avec une extension bizarre et une demande de rançon.
-- **Le disque a-t-il servi depuis ?** Chaque écriture peut recouvrir des fichiers
+- **Le disque a-t-il servi depuis ?** Seulement pour des fichiers supprimés, un formatage ou
+  une réinstallation. Chaque écriture peut recouvrir des fichiers
   supprimés. A-t-il été branché sur un PC Windows, vérifié (`chkdsk`) ou analysé par un
   antivirus ? Windows écrit sur un disque qu'il monte.
-- **Quels fichiers comptent le plus ?** Dossiers, types (photos, comptabilité,
-  courrier), noms, périodes (« les photos de l'été 2023 »), mots qu'ils contiennent.
-- **Pour quand ?** Une échéance fait passer d'abord ce qui est attendu en premier.
+- **Des fichiers précis à retrouver ?** Noms, types, périodes (« les photos de l'été
+  2023 »). « AppData », « fichiers utilisateur » ou rien de précis : `profile`, sans
+  question de plus. Une échéance ne se demande pas : tiens-en compte si on te la donne.
 
 Puis trie, comme un spécialiste :
 
@@ -287,10 +316,8 @@ dock ; au retour, comme « Si le disque se déconnecte ».
    chose que `check` a donné `automount_off` vrai, et n'ouvre rien sur ces lettres (ni
    l'Explorateur ni aucun outil Windows, voir règle 1).
 2. Vérifie que le maintien en marche (voir « Garde `CtrlZ` en marche ») tourne, puis
-   `attach -BusId <id>`. Si la réponse contient `admin_command` (dock jamais autorisé),
-   donne-la à lancer dans un PowerShell administrateur (`usbipd bind --busid <id>`, une
-   fois pour toutes par dock), attends que la personne dise que c'est fait, et relance
-   `attach`.
+   `attach -BusId <id>`. Pour un dock jamais autorisé, Windows demande une autorisation, une
+   fois pour toutes : préviens-en.
 3. Dans `CtrlZ`, attends quelques secondes puis :
    ```
    lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN
@@ -409,9 +436,10 @@ même numéro veut dire autre chose sur d'autres modèles) ; en NVMe, `Percentag
 **fatigué** même avec les compteurs de secteurs à 0 (méthode 2, le moins de lectures
 possible). En NVMe, `Critical Warning` différent de 0 : **en fin de vie**. Note ces valeurs dans `notes.md` ; elles vont dans le rapport.
 
-Pas d'auto-test (`smartctl -t`) sur un disque fatigué ou en fin de vie. Sur un disque
-sain, propose un test court (`smartctl -t short`, deux minutes, résultat par
-`smartctl -l selftest`) et ne le lance qu'avec l'accord de la personne.
+Pas d'auto-test (`smartctl -t`) sur un disque fatigué ou en fin de vie. Sur un disque sain, ne le
+propose que si les symptômes font douter du disque (test court : `smartctl -t short`, deux
+minutes, résultat par `smartctl -l selftest`), et ne le lance qu'avec l'accord de la
+personne.
 
 **La méthode**, choisie par toi :
 
@@ -442,7 +470,8 @@ plus précieuses d'abord.
    prolongée ou en démarrage rapide se monte quand même en lecture seule : dis-le, et
    n'essaie jamais d'effacer le fichier d'hibernation.
 2. **Place.** Compare l'espace occupé de chaque partition (`df -h /mnt/ctrlz/src-*`) à
-   l'espace libre de la destination. Si ça ne tient pas, demande ce qui compte le plus.
+   l'espace libre de la destination. Si ça ne tient pas, garde l'ordre ci-dessous,
+   dis ce qui ne tiendra pas et demande si on continue ou si on change de destination.
 3. **Exclusions** (les caches, comme `ctrlz plan profile`), une fois par récupération :
    ```
    grep -v '^#' /opt/ctrl-z/repo/scripts/rescue/profile-exclude.txt | grep . | sed -E 's#^([^*])#/\1#; s#^\*/##; s#/\*$#/#; s/[a-z]/[\U&\E&]/g; s/^/- /' > <dossier>/profile-exclude.rsync
@@ -464,8 +493,8 @@ plus précieuses d'abord.
    Windows ni programme : sans `Windows`, `Program Files`, `Program Files (x86)`,
    `ProgramData`, `$Recycle.Bin`, `System Volume Information`, `Recovery`, `$WinREAgent`,
    `PerfLogs`, `Users` (déjà fait), `pagefile.sys`, `hiberfil.sys`, `swapfile.sys`.
-   `Windows.old/Users` contient d'anciens profils : copie-le aussi. Demande si un
-   logiciel métier garde ses données dans `ProgramData` (comptabilité, caisse…).
+   `Windows.old/Users` contient d'anciens profils : copie-le aussi. Dans `ProgramData`, regarde toi-même s'il y a les données d'un
+   logiciel métier (comptabilité, caisse, devis, cabinet…) : copie ce dossier et dis-le.
    Les autres partitions de données : en entier.
 6. **Erreurs de lecture.** `rsync` qui rend 23 a laissé des fichiers illisibles : note
    leurs noms. S'ils se multiplient, ou si `dmesg` montre des erreurs, le disque n'est pas
@@ -502,7 +531,7 @@ peuvent être traités. Note le choix et sa raison dans `notes.md`.
    qui lances la copie (la personne confirme), le profil utilisateur d'abord, puis les
    autres données comme au point 5, chaque chemin entre guillemets simples :
    ```
-   robocopy 'F:\Users\<nom>' '<dossier>\recovered\F\Users\<nom>' /E /COPY:DAT /DCOPY:DAT /XJ /R:0 /W:0 /MT:8 /NP /TEE '/LOG+:<dossier>\notes\robocopy.log' /XD 'F:\Users\<nom>\AppData\Local\Temp' 'F:\Users\<nom>\AppData\Local\Microsoft\Windows\INetCache' 'F:\Users\<nom>\AppData\Local\Microsoft\Windows\Explorer' 'F:\Users\<nom>\AppData\Local\CrashDumps' Cache 'Code Cache' GPUCache CacheStorage cache2
+   robocopy 'F:\Users\<nom>' '<dossier>\recovered\F\Users\<nom>' /E /COPY:DAT /DCOPY:DAT /XJ /R:0 /W:0 /MT:8 /NP /TEE '/LOG+:<dossier>\notes\robocopy.log' /XD 'F:\Users\<nom>\AppData\Local\Temp' 'F:\Users\<nom>\AppData\Local\Microsoft\Windows\INetCache' 'F:\Users\<nom>\AppData\Local\Microsoft\Windows\Explorer' 'F:\Users\<nom>\AppData\Local\CrashDumps' Cache 'Code Cache' GPUCache CacheStorage cache2 ShaderCache GrShaderCache DawnCache Crashpad D3DSCache DXCache GLCache
    ```
    `/XJ` saute les jonctions, `/R:0 /W:0` n'insiste pas sur un fichier illisible. Un code
    de sortie de 8 ou plus signale des échecs : lis la fin de `robocopy.log` et note les
@@ -515,11 +544,9 @@ peuvent être traités. Note le choix et sa raison dans `notes.md`.
 ### Méthode 2 : sauvetage ciblé (disque abîmé, système de fichiers lisible)
 
 Dis-le avec la raison (« le disque donne des signes de fatigue ; je lis d'abord ce qui
-compte le plus, sans recopier Windows »). D'après l'entretien (sinon, demande en mots
-simples), le client a besoin de tout ce qui est à lui (documents, bureau, navigateur,
-courrier, parties de jeux, réglages), de ses photos, vidéos et documents, ou des deux.
-Cela donne `profile`, `media`, ou les deux, en commençant par ce qu'il attend en
-premier.
+compte le plus, sans recopier Windows »). La cible est `profile`, `media`,
+ou les deux (voir « Ne pose que les questions utiles »), en commençant par ce que le client
+attend en premier.
 
 Toujours sur `image/image.img` et `image/image.map`, avec les plans dans `image/plan/`,
 depuis `<dossier>` (par l'entrée standard : les deux vérifications de « Toute commande

@@ -68,7 +68,7 @@ publiées dans les [releases](https://github.com/Miinja/ctrl-z/releases).
 
 | | Minimum | Recommandé |
 |---|---|---|
-| Capacité | 4 Go | 32 Go |
+| Capacité | 8 Go | 32 Go |
 | Interface | USB 2.0 | USB 3.0 ou plus récent |
 
 - L'image occupe environ 1,5 Go et l'installeur exige 2 Go libres après elle.
@@ -158,18 +158,24 @@ est prête.
 
 ## Utilisation
 
-L'assistant se pilote avec les flèches et Entrée. Pour le relancer après l'avoir quitté,
+L'assistant se pilote avec les flèches et Entrée. À partir de l'objectif (étape 4), les
+questions s'affichent en plein écran, à la souris ou au clavier, si l'image contient le
+navigateur (**pas encore essayé sur une clé**) ; Ctrl+Q revient aux menus texte. Pour le relancer après l'avoir quitté,
 tapez `ctrlz`.
 
 1. **Langue et clavier**, demandés une seule fois.
-2. **Réseau** : câble détecté seul, sinon menu Wi-Fi.
+2. **Réseau** : câble détecté seul, sinon choix du Wi-Fi sur une page en plein écran
+   (**pas encore essayée**), avec le menu texte en secours.
 3. **Mise à jour** de la clé.
 4. **Objectif** : récupérer des fichiers, ou diagnostiquer un Windows qui ne démarre plus.
 5. **Disque à récupérer**, choisi dans une liste (taille, modèle, connexion, numéro de
    série), aussitôt verrouillé en lecture seule.
 6. **Destination**, parmi les partitions des autres disques ; une destination trop petite
    est signalée.
-7. Claude Code démarre dans le dossier du job, avec ces choix comme faits établis.
+7. Claude Code démarre dans le dossier du job, avec ces choix comme faits établis. S'il
+   faut se connecter, un navigateur s'ouvre en plein écran et se ferme une fois la
+   connexion faite ; il n'enregistre rien sur la clé. Ctrl+Q le ferme : Claude propose alors
+   le lien et le code. (Clés dont l'image contient le navigateur ; **pas encore essayé**.)
 
 En édition entreprise, l'assistant demande aussi le technicien et la référence du job ; à
 la fermeture, les journaux et `report.md` partent au serveur (plus tard si la clé est hors
@@ -236,16 +242,16 @@ récupérés (s'ouvrent-ils ?), rapport précis. La recherche des fichiers suppr
   commande, `/ctrlz` s'arrête dès le début et dit quoi faire.
 - L'application Claude pour bureau, avec son onglet Code (ou Claude Code en ligne de
   commande) et un compte Claude.
-- Le **montage automatique de Windows désactivé** : `mountvol /N` en administrateur, et
-  une fois `mountvol /R` pour oublier les lettres déjà mémorisées. Ainsi Windows ne monte
-  jamais le disque du client.
+- Le **montage automatique de Windows désactivé** : `/ctrlz` s'en charge, avec votre accord
+  dans la fenêtre de Windows (`mountvol /N`, puis `/R` pour oublier les lettres déjà
+  mémorisées). Les nouveaux disques n'ont alors plus de lettre automatiquement sur ce PC.
 
 À chaque démarrage, `/ctrlz` contrôle le montage automatique de Windows, WSL, la
 distribution `CtrlZ`, usbipd-win et la version des garde-fous du dossier. La
 virtualisation n'est qu'estimée d'avance (un hyperviseur tourne-t-il ?) : elle est
-diagnostiquée quand la préparation de WSL échoue (`HCS_E_HYPERV_NOT_INSTALLED`). Ce qui manque est installé après votre
-accord : la distribution et ses outils automatiquement ; usbipd-win et WSL avec des droits
-d'administrateur (la commande vous est donnée) ; la virtualisation, uniquement dans le
+diagnostiquée quand la préparation de WSL échoue (`HCS_E_HYPERV_NOT_INSTALLED`). Ce qui
+manque est installé après votre approbation : la distribution, ses outils, usbipd-win et WSL
+(Windows demande alors l'autorisation) ; la virtualisation, uniquement dans le
 BIOS/UEFI.
 
 ### Installation
@@ -259,8 +265,8 @@ travail, avec les garde-fous de Claude). Relancez-le pour mettre à jour ces gar
 Ouvrez le dossier `Ctrl-Z` dans l'onglet Code, acceptez la demande de confiance dans le
 dossier la première fois (sans elle, ses garde-fous et son journal ne s'appliquent pas),
 puis tapez `/ctrlz`. Claude lance les commandes, vous approuvez d'un clic celles qui
-touchent au disque ; vous ne tapez vous-même que les quelques commandes d'administrateur
-(`mountvol`, `usbipd bind`, installation de WSL ou d'usbipd-win). Cinq étapes :
+touchent au disque ; pour ce qui exige l'administrateur, vous
+répondez Oui à la fenêtre de Windows (**pas encore essayé sur le poste de l'atelier**). Cinq étapes :
 
 1. **Contrôles** du poste, puis un court entretien avant de brancher le disque.
 2. **Le disque du client** : vous le choisissez dans la liste ; il est confié à WSL et
@@ -362,7 +368,7 @@ toujours la dernière release.
 - [x] Procédures des deux éditions et de /ctrlz, en français et en anglais
 - [x] Clé utilisée en vrai : écrite par l'installeur, démarrée sur un vrai PC, données récupérées et Windows diagnostiqué avec Claude
 - [x] Images — construites et publiées par GitHub à chaque release ; démarrage aussi testé en machine virtuelle (BIOS et UEFI, persistance en clair et chiffrée, memtest86+)
-- [x] Assistant de démarrage — utilisé en vrai, et testé en machine virtuelle (verrou en lecture seule, espace insuffisant signalé). Menu Wi-Fi **non testé**
+- [x] Assistant de démarrage — utilisé en vrai, et testé en machine virtuelle (verrou en lecture seule, espace insuffisant signalé). Wi-Fi (page et menu texte) **non testé**
 - [x] Installeur Windows — utilisé en vrai ; copie, réglages, relecture et reprise de téléchargement testés aussi sur fichier. « Mettre à jour » sur une vraie clé : **pas encore essayé**
 - [x] Sauvetage par priorités — tests unitaires, et un sauvetage complet sur image NTFS à chaque push : copie partielle montée en lecture seule, fichiers visés vérifiés par SHA-256, caches jamais lus, MFT abîmée et zones illisibles gérées
 - [x] Diagnostic Windows — utilisé en vrai, et testé sur un faux disque Windows (registre et BCD fabriqués, journaux d'un vrai Windows 11, BitLocker ouvert en lecture seule)

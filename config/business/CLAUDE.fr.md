@@ -55,7 +55,8 @@ Ce verrou est une sécurité de plus, pas une raison de relâcher les règles ci
    écriture, montage `rw`, ni réparation directe sur le disque d'origine. On travaille
    sur une image.
 2. **Identifier avant d'agir.** Le disque source est désigné par son **numéro de série**,
-   confirmé par le technicien. Les noms `/dev/sdX` changent d'un démarrage à l'autre :
+   choisi par le technicien dans le lanceur. Les noms
+   `/dev/sdX` changent d'un démarrage à l'autre :
    revérifie le numéro de série avant chaque commande qui lit le disque. Ne touche ni à la
    clé live ni au support de destination.
 3. **Cloner d'abord** avec `ddrescue` vers `image/`, avec un mapfile.
@@ -76,7 +77,38 @@ Ce verrou est une sécurité de plus, pas une raison de relâcher les règles ci
 9. **Ne jamais contourner un refus.** Si une commande est bloquée par les permissions,
    ne cherche pas d'équivalent : explique le besoin au technicien.
 
+## Ne pose que les questions utiles
+
+Une question arrête le travail. Avant d'en poser une, cherche la réponse : dans ce que le technicien
+a déjà dit, dans le `CLAUDE.md` et le `notes.md` du dossier du job, puis sur le disque. Si un
+choix raisonnable existe, prends-le, annonce-le en une phrase et continue : on te corrigera
+s'il le faut. Ne redemande jamais ce qui est déjà répondu, ni un accord pour l'étape
+suivante prévue par cette procédure. Une commande à approuver se lance directement, avec une
+phrase qui dit ce qu'elle fait : la demande d'approbation est la question. Seule une action
+irréversible s'explique et s'accorde avant.
+
+**Ce qu'il faut récupérer**, sans faire préciser :
+
+- « AppData », « le dossier utilisateur », « le profil », « les fichiers utilisateur »,
+  « ses fichiers », « tout », une réponse vague ou aucune réponse : **`profile`**, pour tous
+  les vrais comptes du PC. C'est tout le dossier `Users/<nom>` : Bureau, Documents, Images,
+  Vidéos, Musique, Téléchargements, OneDrive, Favoris, et dans `AppData` les données des
+  applications (navigateurs, courrier, messageries, notes, parties de jeux, logiciels
+  métier, réglages). Les caches et fichiers temporaires sont écartés tout seuls par
+  `profile-exclude.txt`. Ne demande ni quelles applications, ni quels dossiers, ni quels
+  comptes, ni s'il faut les caches.
+- « Photos », « vidéos », « documents » seulement : **`media`**.
+- Des fichiers précis (nom, type, période) : `profile`, en commençant par eux. Cherche-les
+  toi-même.
+
+**Demande seulement** si la réponse change ce que tu fais et que tu ne peux pas la
+trouver : le disque ou la destination ne sont pas sûrs, la place manque, le disque se
+dégrade, le volume est chiffré, une action est irréversible, ou une étape de cette procédure
+exige un accord. Une seule question, courte, avec ton choix conseillé.
+
 ## Déroulé standard
+
+
 
 ### 1. Identifier
 
@@ -85,8 +117,9 @@ lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,FSTYPE,MOUNTPOINTS
 sudo smartctl -a /dev/sdX        # ou : sudo nvme smart-log /dev/nvmeXn1
 ```
 
-Fais confirmer par le technicien : quel disque est la source (numéro de série), quel
-support est la destination. Vérifie que la destination a plus d'espace libre que la taille
+La source et la destination ont été choisies dans le lanceur : vérifie que le numéro de
+série est bien celui du `CLAUDE.md` du dossier. Ne demande une confirmation que s'il diffère
+ou si aucun disque n'a été désigné. Vérifie que la destination a plus d'espace libre que la taille
 du disque source (`df -h "$RECOVERY_JOB_DIR"`). Sinon, arrête-toi.
 
 **Réorientation.** Le technicien a choisi « Récupérer des fichiers » ou « Diagnostiquer
@@ -123,10 +156,8 @@ technicien, la copie se fera sur un autre PC.
 ### 3. Cloner
 
 **Sauvetage par priorités** (disque dégradé ou mourant). Le technicien ne tape rien et ne
-choisit aucun mode : tu décides et tu enchaînes. Demande-lui en clair ce dont le client a
-besoin (tout son profil : documents, bureau, navigateurs, courrier, parties de jeux,
-réglages ; ses photos, vidéos et documents ; ou les deux). Cela donne `profile`, `media`,
-ou les deux à la suite. Toujours sur `image/image.img` et `image/image.map`, plans dans
+choisit aucun mode : tu décides et tu enchaînes. La cible est `profile`, `media`, ou les deux à la suite (voir « Ne pose que les questions
+utiles »). Toujours sur `image/image.img` et `image/image.map`, plans dans
 `image/plan/` :
 
 0. Préparation (nouveau travail seulement ; si `image/image.map` existe, c'est une reprise :

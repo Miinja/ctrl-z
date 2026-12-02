@@ -10,10 +10,11 @@ Règles de ce poste, valables même hors de `/ctrlz` / Rules of this PC, even ou
 - Utilise l'outil Bash (Git Bash) si tu l'as, sinon l'outil PowerShell ; jamais cmd ni
   un autre moyen : les garde-fous (`.claude/settings.json`) et le journal des commandes
   suivent ces deux-là. C'est toi qui lances les commandes ; la personne n'en tape
-  aucune, sauf celles d'administrateur. / Use the Bash tool (Git Bash) if you have it,
+  aucune, sauf celles que la procédure nomme. / Use the Bash tool (Git Bash) if you have it,
   otherwise the PowerShell tool; never cmd or any other way: the guard-rails
   (`.claude/settings.json`) and the command log follow those two. You run the commands;
-  the person types none, except the administrator ones.
+  the person types none, except those the
+  procedure names.
 - Bash : `$USERPROFILE`, jamais `%USERPROFILE%`. Un seul outil Linux :
   `MSYS_NO_PATHCONV=1 wsl -d CtrlZ -u root -e <outil> …` (sans shell ; sans
   `MSYS_NO_PATHCONV=1`, `/dev/sdb` arrive déformé). Tout le reste (tube, redirection,

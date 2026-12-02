@@ -103,6 +103,7 @@ SAMPLES = {
         W + 'ntfsfix -n /dev/sdb2', W + 'fsck -n /dev/sdb2', W + 'e2fsck -n /dev/sdb2',
         'usbipd attach --wsl --busid 2-3', 'usbipd detach --busid 2-3',
         PS + 'attach -BusId 2-3', PS + 'detach -BusId 2-3', PS + 'setup',
+        PS + 'automount-off', PS + 'install-usbipd', PS + 'install-wsl', PS + 'update-wsl',
         W + 'rsync -rt /mnt/a/ recovered/', W + 'ext4magic /dev/sdb2',
         'winget install --exact dorssel.usbipd-win', 'wsl --install --no-distribution',
         W + 'umount /mnt/ctrlz/vss', W + 'find /mnt/x -exec cat {} +',
