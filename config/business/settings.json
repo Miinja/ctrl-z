@@ -7,7 +7,7 @@
       "Bash(blockdev --setrw*)",
       "Bash(sudo blockdev --setrw*)",
       "Bash(*bitlocker-open*)",
-      "Bash(*windows-repair*)",
+      "Bash(*windows-repair.sh*)",
       "Bash(*chntpw*)",
       "Bash(*hivexregedit*--merge*)",
       "Bash(*hivexsh*-w*)",
