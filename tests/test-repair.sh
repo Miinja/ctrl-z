@@ -15,6 +15,12 @@ cleanup() {
     rm -rf "$tmp"
 }
 trap cleanup EXIT
+# refused <text> <repair arguments>: fails, and for that reason
+refused() {
+    local why=$1 said; shift
+    if said=$(repair "$@" 2>&1); then say_fail "accepted: $*"; fi
+    grep -q "$why" <<<"$said" || say_fail "refused for another reason: $said"
+}
 say_fail() { echo "FAILED: $1" >&2; exit 1; }
 
 truncate -s 200M "$tmp/disk.img"
@@ -41,19 +47,20 @@ repair() { bash scripts/windows-repair.sh "$@"; }
 state() { for d in "$loop" "$loop"p[123]; do blockdev --getro "$d"; done | tr -d '\n'; }
 printf 'windows\t%sp2\tawake\nesp\t%sp1\t\n' "$loop" "$loop" > "$tmp/out/repair.tsv"
 
-! repair check "$disk" "$tmp/out" 2>/dev/null || say_fail "unlocked disk accepted"
+export RECOVERY_LANG=en
+refused "is not locked" check "$disk" "$tmp/out"
 lock; mount_ro
 repair check "$disk" "$tmp/out" || say_fail "check"
 
 # No room for the backup: nothing is unlocked.
 mkdir "$tmp/small"; mount -t tmpfs -o size=64k none "$tmp/small"; cp "$tmp/out/repair.tsv" "$tmp/small/"
-! repair open "$disk" "$tmp/small" 2>/dev/null || say_fail "opened without a backup"
+refused "backup failed" open "$disk" "$tmp/small"
 umount "$tmp/small"
 [ "$(state)" = 1111 ] || say_fail "unlocked although the backup failed"
 
 # A device of another disk in repair.tsv is refused.
 mkdir "$tmp/bad"; printf 'windows\t/dev/null\tawake\n' > "$tmp/bad/repair.tsv"
-! repair open "$disk" "$tmp/bad" 2>/dev/null || say_fail "foreign device accepted"
+refused "not a partition" open "$disk" "$tmp/bad"
 [ "$(state)" = 1111 ] || say_fail "unlocked for a foreign device"
 
 for case in 'windows\t%sp2\tsleeping\n:4' 'bitlocker\t/dev/mapper/x\t\n:5' 'esp\t%sp1\t\n:6'; do
@@ -81,6 +88,6 @@ umount "/mnt/windows/${disk}p2"
 printf 'windows\t%sp2\tawake\nesp\t%sp3\t\n' "$loop" "$loop" > "$tmp/out/repair.tsv"
 for d in "$loop" "${loop}p3"; do blockdev --setrw "$d"; done; head -c 1048576 /dev/zero | dd of="${loop}p3" conv=notrunc status=none; lock
 mount_ro
-! repair open "$disk" "$tmp/out" 2>/dev/null || say_fail "opened an unreadable partition"
+refused "does not open for writing" open "$disk" "$tmp/out"
 [ "$(state)" = 1111 ] || say_fail "unlocked after a failed open"
 echo "windows-repair.sh: OK"

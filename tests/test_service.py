@@ -1,9 +1,10 @@
-"""scripts/windows-service.py with a fake hive library (python3-hivex is only on the key)."""
+"""scripts/windows-service.py: refusals with a fake hive library, then a real hive with python3-hivex."""
+import base64
 import importlib.util
-import os
 import struct
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -13,6 +14,16 @@ service = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(service)
 
 CLEAN = b"regf" + struct.pack("<II", 7, 7)
+# Made with Microsoft's offreg.dll: Select\\Current = 1, two services (Start 0 and 2).
+REAL = zlib.decompress(base64.b64decode(
+    "eNrtmDFvEzEUx985d9CKAhUUKTCdEEMnFEBUFQwgZYEpVVMhhkro0ri5KGlSOcepZYr4AjB2jGAghS/BxGdgQWJkZIPteM/2wV3r"
+    "DKgDqHo/6cX2e8+x319OJFvJzrYHAGQ51A8K/ZA6i+Wcf0Vje73zP+zjNFC9fNebRB/eHb78wpIyDMMwDMMwDMOccuJWdwD2fu9i"
+    "mmXZoBfCk3t/7onoyoSNh54Z5/49215zfJePtt5obFD/KeaMegCUT3YG7bV+b/DHu9iO7ZwlNAGbei6IJXgAF8Ezt9XgkvZVjc9s"
+    "KAhpT8LkXsWZNtd8ln3BAgWOzDs6/ob77McCVnHOm8P7r6bYTm7As4lDl7DwjnIwQxeXzOfR6sNBoob9pkxqtVs4/q7X9WAZ91D7"
+    "8eL6dMZ6OZlFB4TRNF+fuGD1B6t1U/blVgLwE3PmMP8rtmnvLOWMPZtLbf25UnKQ/D4HxfcC0iQ/B2PhrnfBUe+cXl+l3S05yvU9"
+    "wPlvP9Wr0wrAyvsr8656l8XxeiuklaNeOhurhXpbUbutUqMr4KQQ7WElrzvQdUOh7mYSKZTHxv1jumzs70rK/6zj83qtuGJiZI93"
+    "oo5ci5LY7uEjnXfYhxEkIGEH7sBtPNVtUNCFFD0KI5vQggh95E3hJpj88u+wqP8sPWiTLj1WbJ/e9oZJLJU9Z4uYX0Nb88t6iBPo"
+    "QWvt+SfVY4jRWI/KagA8Osf/3QzDMAzDMAzzt/wCQDkjBw=="))
 
 
 class FakeHive:
@@ -67,6 +78,21 @@ class Service(unittest.TestCase):
             result, after = self.run_it(content, name, start)
             self.assertIsInstance(result, ValueError)
             self.assertEqual(after, content)
+
+    @unittest.skipUnless(importlib.util.find_spec("hivex"), "needs python3-hivex")
+    def test_real_hive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "SYSTEM"
+            path.write_bytes(REAL)
+            self.assertEqual(service.set_start(path, "baddrv", 4), 0)
+            self.assertEqual(service.start_of(path, "baddrv"), 4)
+            self.assertEqual(service.start_of(path, "other"), 2)
+            hive = service.open_hive(path, False)
+            node = service.service_node(hive, "baddrv")
+            self.assertEqual(hive.value_string(hive.node_get_value(node, "ImagePath")), r"system32\drivers\baddrv.sys")
+            self.assertEqual(service.set_start(path, "baddrv", 0), 4)  # the undo
+            with self.assertRaises((ValueError, RuntimeError)):
+                service.set_start(path, "missing", 4)
 
 
 if __name__ == "__main__":
