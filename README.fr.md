@@ -73,13 +73,13 @@ publiées dans les [releases](https://github.com/Miinja/ctrl-z/releases).
 
 - L'image occupe environ 1,5 Go et l'installeur exige 2 Go libres après elle.
 - Au premier démarrage, l'espace restant est partagé : la persistance (connexion Claude,
-  réglages, journaux ; la moitié de l'espace libre, 16 Go au plus) et la partition
+  réglages, réseaux Wi-Fi, journaux ; la moitié de l'espace libre, 16 Go au plus) et la partition
   `CTRL-Z`.
 - Tout le système se lit depuis la clé : en USB 2.0 elle fonctionne, mais lentement.
 - Réservez une clé à cet usage : elle est entièrement effacée. L'installeur signale les
   disques de plus de 130 Go, qui sont en général des disques externes.
 - Chiffrez la persistance (proposé au premier démarrage) si la clé sort de chez vous ou de
-  l'atelier : elle contient la session du compte Claude.
+  l'atelier : elle contient la session du compte Claude et les mots de passe Wi-Fi.
 
 **Le PC que l'on démarre**
 
@@ -153,7 +153,7 @@ sudo scripts/make-key.sh business /dev/sdX fr
 
 Démarrez un PC sur la clé : l'assistant se lance tout seul. La première fois, il propose
 de créer l'espace de persistance (chiffré par une phrase de passe si vous le souhaitez),
-qui garde la connexion Claude, les réglages et les journaux. Après un redémarrage, la clé
+qui garde la connexion Claude, les réglages, les réseaux Wi-Fi et les journaux. Après un redémarrage, la clé
 est prête.
 
 ## Utilisation
@@ -165,9 +165,12 @@ tapez `ctrlz`.
 
 1. **Langue et clavier**, demandés une seule fois.
 2. **Réseau** : câble détecté seul, sinon choix du Wi-Fi sur une page en plein écran
-   (**pas encore essayée**), avec le menu texte en secours.
+   (**pas encore essayée**), avec le menu texte en secours. Un réseau qui a marché
+   est gardé avec son mot de passe et revient au démarrage suivant (**pas encore essayé**).
 3. **Mise à jour** de la clé.
-4. **Objectif** : récupérer des fichiers, ou diagnostiquer un Windows qui ne démarre plus.
+4. **Conversation précédente**, si la clé en garde : choisissez-en une pour la reprendre, avec
+   son dossier (disque et destination sont redemandés ; **pas encore essayé**). Sinon
+   **objectif** : récupérer des fichiers, ou diagnostiquer un Windows qui ne démarre plus.
 5. **Disque à récupérer**, choisi dans une liste (taille, modèle, connexion, numéro de
    série), aussitôt verrouillé en lecture seule.
 6. **Destination**, parmi les partitions des autres disques ; une destination trop petite
@@ -322,6 +325,8 @@ scripts/
   firstboot.sh           Premier démarrage : réglages de l'installeur, persistance
   update.sh              Mise à jour de la clé (commande `ctrlz-update`)
   lib.sh, ui.sh          Fonctions communes, menus de l'assistant
+  wifi.py                Page Wi-Fi, réseaux gardés sur la clé
+  conversations.py       Conversations Claude à reprendre
   windows-detect.sh      Inventaire en lecture seule d'un Windows
   windows-inspect.py     Registre, BCD et journaux d'événements (lecture seule)
   bitlocker-open.sh      Ouverture BitLocker en lecture seule

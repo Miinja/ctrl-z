@@ -47,6 +47,34 @@ class Wifi(unittest.TestCase):
         self.assertIn("delete", calls[-2][0])
         self.assertIn("rm", calls[-1][0])
 
+    def test_keeps_the_connected_network_only(self):
+        calls = []
+
+        def nmcli(*args):
+            calls.append(args)
+            return mock.Mock(stdout="U-1\n")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(wifi, "nmcli", nmcli):
+            run, cache, target = (Path(tmp) / n for n in ("run", "cache", "target"))
+            run.mkdir()
+            good = wifi.profile("4361", "wpa-psk", "secret-pass", "U-1")
+            (run / "a.nmconnection").write_text(good)
+            (run / "b.nmconnection").write_text(wifi.profile("4362", "wpa-psk", "mistyped", "U-2"))
+            (run / "c.nmconnection").write_text("[connection]\nuuid=U-1\ntype=ethernet\n")
+            wifi.save(cache, (Path(tmp) / "none", run))
+            kept = list(cache.iterdir())
+            self.assertEqual([p.read_text() for p in kept], [good])
+            (run / "a.nmconnection").write_text(good.replace("secret-pass", "other-pass"))
+            wifi.save(cache, (run,))
+            self.assertEqual(list(cache.iterdir()), kept)
+            self.assertIn("other-pass", kept[0].read_text())
+            if wifi.os.name == "posix":
+                self.assertEqual((kept[0].stat().st_mode & 0o777, cache.stat().st_mode & 0o777), (0o600, 0o700))
+            wifi.load(cache, target)
+            copy, = target.iterdir()
+            self.assertIn("other-pass", copy.read_text())
+            self.assertEqual(calls[-1], ("connection", "load", str(copy)))
+
     def test_server(self):
         with tempfile.TemporaryDirectory() as tmp:
             done = Path(tmp) / "done"

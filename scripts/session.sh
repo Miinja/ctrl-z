@@ -12,7 +12,7 @@
 #   2. gets the network up (cable, or Wi-Fi through a menu)
 #   3. first boot only: creates the persistence partition
 #   4. updates the key (git pull)
-#   5. asks what the session is for: recover files, or diagnose a Windows installation
+#   5. offers the conversations kept on the key, then asks what the session is for: recover files, or diagnose a Windows installation
 #   6. has the disk and the destination drive picked from a list; the disk is locked
 #      read-only in the kernel before anything else touches it
 #   7. Windows diagnosis: unlocks BitLocker read-only if the person has the key, and
@@ -106,7 +106,12 @@ mkdir -p "$STATE"
 # --- Network -----------------------------------------------------------------------
 # Claude Code needs the Internet for the whole session. A cable just works; otherwise
 # the Wi-Fi is picked on a page, or in NetworkManager's own menu where there is no browser.
-if ! cr_online 12; then
+# The networks already joined with this key come back by themselves.
+wait=12
+if [ -d /etc/ctrl-z/wifi ]; then
+  sudo python3 "$CR_REPO/scripts/wifi.py" load && wait=25
+fi
+if ! cr_online "$wait"; then
   while :; do
     ui_menu net wifi "$(t "Pas de connexion Internet. Claude Code en a besoin pendant toute la session." \
                           "No Internet connection. Claude Code needs one for the whole session.")" \
@@ -121,6 +126,7 @@ if ! cr_online 12; then
     cr_online 12 && break
   done
 fi
+sudo python3 "$CR_REPO/scripts/wifi.py" save || true
 
 # --- First boot: persistence ---------------------------------------------------------
 mountpoint -q /etc/ctrl-z || sudo RECOVERY_LANG="$RECOVERY_LANG" "$CR_REPO/scripts/firstboot.sh"
@@ -138,8 +144,26 @@ fi
 trap cr_gui_stop EXIT
 cr_gui_start
 
+# --- Earlier conversation --------------------------------------------------------------
+RESUME_ID=""; RESUME_DIR=""; GOAL=""
+items=(); conv_ids=(); conv_dirs=()
+while IFS=$'\t' read -r id dir label; do
+  conv_ids+=("$id"); conv_dirs+=("$dir")
+  items+=("${#conv_ids[@]}" "$label")
+done < <(python3 "$CR_REPO/scripts/conversations.py")
+if [ "${#items[@]}" -gt 0 ]; then
+  ui_menu conv new "$(t "Reprendre une conversation ?" "Resume a conversation?")" \
+    new "$(t "Nouvelle intervention" "New job")" "${items[@]}" || exit 1
+  if [ "$conv" != new ]; then
+    RESUME_ID="${conv_ids[conv-1]}"; RESUME_DIR="${conv_dirs[conv-1]}"
+    GOAL="$(cat "$STATE/goal-${RESUME_DIR##*/}" 2>/dev/null || true)"
+    # Only a diagnosis is kept on the key itself.
+    case "$RESUME_DIR" in "$HOME/ctrl-z-jobs/"*) GOAL=windows ;; esac
+  fi
+fi
+
 # --- What is this session for? -------------------------------------------------------
-ui_menu GOAL recover "$(t "Que voulez-vous faire ?" "What do you want to do?")" \
+[ -n "$GOAL" ] || ui_menu GOAL recover "$(t "Que voulez-vous faire ?" "What do you want to do?")" \
   recover "$(t "Récupérer des fichiers (disque abîmé, fichiers effacés)" "Recover files (damaged disk, deleted files)")" \
   windows "$(t "Diagnostiquer un Windows qui ne démarre plus ou plante" "Diagnose a Windows that no longer starts or crashes")" || exit 1
 
@@ -149,13 +173,14 @@ if [ "$EDITION" = "business" ]; then
   ui_input tech "$(t "Technicien :" "Technician:")" "$last_tech" || exit 1
   [ -n "$tech" ] || { t "Nom du technicien obligatoire." "The technician's name is required."; exit 1; }
   echo "$tech" > "$STATE/technician"
-  ui_input ref "$(t "Référence du job (ex. dupont-hdd) :" "Job reference (e.g. smith-hdd):")" || exit 1
+  [ -n "$RESUME_ID" ] || ui_input ref "$(t "Référence du job (ex. dupont-hdd) :" "Job reference (e.g. smith-hdd):")" || exit 1
 else
   tech="personal"
   default_ref=recovery; [ "$GOAL" = windows ] && default_ref=windows
-  ui_input ref "$(t "Donnez un nom à cette intervention :" "Give this job a name:")" "$default_ref" || exit 1
+  [ -n "$RESUME_ID" ] || ui_input ref "$(t "Donnez un nom à cette intervention :" "Give this job a name:")" "$default_ref" || exit 1
   ref="${ref:-$default_ref}"
 fi
+if [ -n "$RESUME_ID" ]; then ref="${RESUME_DIR##*/}"; ref="${ref#*_}"; fi
 # Letters, digits, dot, dash, underscore: the name is used as a folder and as an identifier.
 ref="$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//; s/-*$//' | cut -c1-48)"
 [ -n "$ref" ] || { t "Référence obligatoire." "A reference is required."; exit 1; }
@@ -232,7 +257,12 @@ fi
 # --- Destination -------------------------------------------------------------------------
 jobs_dir="${RECOVERY_JOBS_DIR:-/mnt/jobs}"
 DEST=""
-if mountpoint -q "$jobs_dir"; then
+on_key=0
+case "$RESUME_DIR" in "$HOME/ctrl-z-jobs/"*) [ -d "$RESUME_DIR" ] && on_key=1 ;; esac
+if [ "$on_key" = 1 ]; then
+  jobs_dir="$HOME/ctrl-z-jobs"
+  ON_KEY=1
+elif mountpoint -q "$jobs_dir"; then
   DEST="$(findmnt -no SOURCE "$jobs_dir")"
   if [ -n "$SOURCE" ] && [ "$(lsblk -no PKNAME "$DEST" 2>/dev/null | head -n 1)" = "$SOURCE" ]; then
     ui_msg "$(t "$jobs_dir est monté depuis le disque à récupérer. Démontez-le et relancez." \
@@ -310,6 +340,15 @@ fi
 
 # Resume an existing job with this reference, otherwise create one dated today.
 job_dir="$(find "$jobs_dir" -maxdepth 1 -type d -name "*_$ref" 2>/dev/null | sort | tail -n 1)"
+if [ -n "$RESUME_ID" ]; then
+  if [ -d "$RESUME_DIR" ]; then
+    job_dir="$RESUME_DIR"
+  else
+    ui_yesno "$(t "Le dossier de cette conversation ($RESUME_DIR) n'est pas sur cette destination. Commencer une nouvelle conversation ici ?" \
+                 "This conversation's folder ($RESUME_DIR) is not on this destination. Start a new conversation here?")" no || exit 1
+    RESUME_ID=""
+  fi
+fi
 if [ -n "$job_dir" ]; then
   t "Reprise : $job_dir" "Resuming: $job_dir"
 else
@@ -367,6 +406,7 @@ fi
     fi
   fi
 } > "$job_dir/CLAUDE.md"
+echo "$GOAL" > "$STATE/goal-${job_dir##*/}"
 
 # The dialogs are over: start Claude Code on a clean screen.
 cr_gui_stop
@@ -390,7 +430,14 @@ cd "$job_dir" || exit 1
 if command -v cage >/dev/null && command -v firefox-esr >/dev/null; then
   export BROWSER="$CR_REPO/scripts/browser.sh"
 fi
-claude "$@"
+if [ -n "$RESUME_ID" ]; then
+  # Disk names change from one boot to the next: the conversation only knows the old ones.
+  claude --resume "$RESUME_ID" "$@" "$(t \
+    "Session reprise après un redémarrage. Avant toute commande, relis le CLAUDE.md de ce dossier : les noms /dev des disques ont pu changer, seuls ceux de ce fichier sont bons. Puis résume en deux phrases où on en est." \
+    "Session resumed after a restart. Before any command, read this folder's CLAUDE.md again: the disks' /dev names may have changed, only those in this file are right. Then sum up in two sentences where we are.")"
+else
+  claude "$@"
+fi
 status=$?
 
 # --- Closing ---------------------------------------------------------------------------------

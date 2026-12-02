@@ -76,8 +76,8 @@
   $("back").textContent = say("Autre réseau", "Other network");
   $("join").textContent = say("Se connecter", "Connect");
   $("rescan").textContent = say("Actualiser", "Refresh");
-  $("quit").textContent = say("Réseau masqué ou d'entreprise ? Ctrl+Q ferme cette fenêtre et ouvre le menu texte. Le mot de passe n'est pas gardé après l'arrêt du PC.",
-                              "Hidden or company network? Ctrl+Q closes this window and opens the text menu. The password is not kept once the PC is off.");
+  $("quit").textContent = say("Réseau masqué ou d'entreprise ? Ctrl+Q ferme cette fenêtre et ouvre le menu texte. Le mot de passe est gardé sur la clé.",
+                              "Hidden or company network? Ctrl+Q closes this window and opens the text menu. The password is kept on the key.");
   let chosen = null;
 
   function status(text, error) { $("status").textContent = text; $("status").className = error ? "error" : ""; }

@@ -70,12 +70,12 @@ the [releases](https://github.com/Miinja/ctrl-z/releases).
 
 - The image takes about 1.5 GB and the installer requires 2 GB free after it.
 - On first boot the remaining space is shared: persistence (Claude sign-in, settings,
-  logs; half the free space, 16 GB at most) and the `CTRL-Z` partition.
+  Wi-Fi networks, logs; half the free space, 16 GB at most) and the `CTRL-Z` partition.
 - The whole system runs from the key: on USB 2.0 it works, but slowly.
 - Keep a key for this use only: it is erased completely. The installer flags disks over
   130 GB, which are usually external drives.
 - Encrypt the persistence (offered on first boot) if the key leaves your home or workshop:
-  it holds the Claude account session.
+  it holds the Claude account session and the Wi-Fi passwords.
 
 **The PC you boot**
 
@@ -149,7 +149,7 @@ sudo scripts/make-key.sh business /dev/sdX en
 
 Boot a PC from the key: the assistant starts by itself. The first time, it offers to create
 the persistence space (encrypted with a passphrase if you wish), which keeps the Claude
-sign-in, the settings and the logs. After a reboot the key is ready.
+sign-in, the settings, the Wi-Fi networks and the logs. After a reboot the key is ready.
 
 ## Usage
 
@@ -160,9 +160,11 @@ type `ctrlz`.
 
 1. **Language and keyboard**, asked once.
 2. **Network**: cable detected automatically, otherwise the Wi-Fi is picked on a full-screen
-   page (**not tried yet**), with the text menu as a fallback.
+   page (**not tried yet**), with the text menu as a fallback. A network that worked
+   is kept with its password and comes back at the next boot (**not tried yet**).
 3. **Update** of the key.
-4. **Goal**: recover files, or diagnose a Windows installation that no longer boots.
+4. **Earlier conversation**, if the key has any: pick one to resume it, with its job folder
+   (the disk and destination are picked again; **not tried yet**). Otherwise **goal**: recover files, or diagnose a Windows installation that no longer boots.
 5. **Disk to recover**, picked from a list (size, model, connection, serial number), locked
    read-only at once.
 6. **Destination**, among the partitions of the other disks; a destination too small is
@@ -312,6 +314,8 @@ scripts/
   firstboot.sh           First boot: installer settings, persistence
   update.sh              Key update (`ctrlz-update` command)
   lib.sh, ui.sh          Shared functions, assistant menus
+  wifi.py                Wi-Fi page, networks kept on the key
+  conversations.py       Claude conversations that can be resumed
   windows-detect.sh      Read-only inventory of a Windows installation
   windows-inspect.py     Registry, BCD and event logs (read-only)
   bitlocker-open.sh      Read-only BitLocker unlock

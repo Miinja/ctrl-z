@@ -155,10 +155,10 @@ fi
 LUKS=1
 ui_yesno "$(t "Chiffrer la persistance par une phrase de passe ?
 
-Recommandé si la clé sort de chez vous : elle contiendra la session de votre compte Claude. La phrase de passe sera demandée à chaque démarrage." \
+Recommandé si la clé sort de chez vous : elle contiendra la session de votre compte Claude et les mots de passe Wi-Fi. La phrase de passe sera demandée à chaque démarrage." \
 "Encrypt the persistence with a passphrase?
 
-Recommended if the key leaves your home: it will hold your Claude account session. The passphrase is asked at every boot.")" || LUKS=0
+Recommended if the key leaves your home: it will hold your Claude account session and the Wi-Fi passwords. The passphrase is asked at every boot.")" || LUKS=0
 
 # The key is in use: the kernel will not re-read the whole table, so the new partitions
 # are announced to it. (The hybrid image has two overlapping partitions: partx reports
@@ -198,6 +198,10 @@ EOF
 # Current settings (installer, language, keyboard): they will be there at the next boot.
 if [ -f "$CR_CONFIG" ]; then
   install -D -m 600 -o 1000 -g 1000 "$CR_CONFIG" "$MNT/etc/ctrl-z/config.env"
+fi
+# Wi-Fi already joined: no password to type again after the reboot.
+if [ -d /etc/ctrl-z/wifi ]; then
+  mkdir -p "$MNT/etc/ctrl-z" && cp -a /etc/ctrl-z/wifi "$MNT/etc/ctrl-z/"
 fi
 sync; umount "$MNT"; rmdir "$MNT"
 [ "$LUKS" = 1 ] && cryptsetup close cr-persistence
