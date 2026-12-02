@@ -1,0 +1,19 @@
+{
+  "allow": [
+    "Bash(cp *)",
+    "Bash(mv *)",
+    "Bash(mkdir *)",
+    "Bash(hivexget *)",
+    "Bash(reglookup *)",
+    "Bash(ctrlz service *)",
+    "Bash(ctrlz events *)",
+    "Bash(sudo efibootmgr *)",
+    "Bash(sudo smartctl -a *)",
+    "Bash(sudo smartctl -H *)"
+  ],
+  "no_ask": [
+    "Bash(cp *)",
+    "Bash(mv *)"
+  ],
+  "directories": ["/mnt/windows"]
+}

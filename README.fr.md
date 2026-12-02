@@ -170,7 +170,7 @@ tapez `ctrlz`.
 3. **Mise à jour** de la clé.
 4. **Conversation précédente**, si la clé en garde : choisissez-en une pour la reprendre, avec
    son dossier (disque et destination sont redemandés ; **pas encore essayé**). Sinon
-   **objectif** : récupérer des fichiers, ou diagnostiquer un Windows qui ne démarre plus.
+   **objectif** : récupérer des fichiers, diagnostiquer ou réparer un Windows qui ne démarre plus.
 5. **Disque à récupérer**, choisi dans une liste (taille, modèle, connexion, numéro de
    série), aussitôt verrouillé en lecture seule.
 6. **Destination**, parmi les partitions des autres disques ; une destination trop petite
@@ -204,8 +204,7 @@ Claude suit sa procédure (`config/<édition>/CLAUDE.<langue>.md`) :
 ### Diagnostic Windows
 
 Pour un PC qui ne démarre plus, boucle sur la réparation automatique, fait des écrans bleus
-ou plante. **Cette version diagnostique et recommande ; elle ne répare rien** : le disque
-reste en lecture seule.
+ou plante. Le **diagnostic** laisse le disque en lecture seule et recommande.
 
 1. **BitLocker** : la clé de récupération est demandée par l'assistant et transmise à
    `cryptsetup` sans passer par Claude ; elle n'est ni enregistrée ni journalisée.
@@ -217,6 +216,17 @@ reste en lecture seule.
 4. **Conclusion** dans `windows/diagnostic.md` : preuves, cause probable, réparations de la
    moins risquée à la plus lourde, avec les commandes à taper dans l'environnement de
    récupération de Windows (`chkdsk`, `sfc`, `DISM`, `bcdboot`…).
+
+### Réparer un Windows
+
+Troisième but du menu (**pas encore essayé sur un vrai disque**). Mêmes étapes, puis un seul
+accord avec le modèle et le numéro de série : l'assistant sauvegarde partitions, démarrage et
+registre, vérifie les copies, et n'ouvre en écriture que les partitions Windows et de
+démarrage de ce disque. Claude répare sans redemander d'accord à chaque commande (pilote ou
+service fautif, chargeur EFI, fichier fautif, `chkdsk` au prochain démarrage), garde une copie
+de chaque fichier modifié et note comment annuler. Refusé si SMART annonce la panne ou si
+Windows est chiffré par BitLocker. `chkdsk`, `sfc`, `DISM` et `bcdboot` restent à lancer depuis
+Windows. Les fichiers personnels ne sont pas sauvegardés par ce mode.
 
 ## Au poste de l'atelier : /ctrlz
 
@@ -329,6 +339,8 @@ scripts/
   conversations.py       Conversations Claude à reprendre
   windows-detect.sh      Inventaire en lecture seule d'un Windows
   windows-inspect.py     Registre, BCD et journaux d'événements (lecture seule)
+  windows-repair.sh      Sauvegarde puis ouverture en écriture d'un Windows à réparer
+  windows-service.py     Démarrage d'un service Windows (`ctrlz service`)
   bitlocker-open.sh      Ouverture BitLocker en lecture seule
   make-key.sh            Création d'une clé depuis Linux
   update-keys.sh         Mise à jour de clés branchées, sans les démarrer

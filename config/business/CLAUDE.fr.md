@@ -51,7 +51,8 @@ Ce verrou est une sécurité de plus, pas une raison de relâcher les règles ci
 
 ## Règles absolues
 
-1. **Ne jamais écrire sur le disque source.** Pas de `fsck`, `ntfsfix`, `testdisk` en
+1. **Ne jamais écrire sur le disque source** (seule exception : l'objectif
+   « réparation Windows », voir cette section). Pas de `fsck`, `ntfsfix`, `testdisk` en
    écriture, montage `rw`, ni réparation directe sur le disque d'origine. On travaille
    sur une image.
 2. **Identifier avant d'agir.** Le disque source est désigné par son **numéro de série**,
@@ -322,7 +323,7 @@ Cette section s'applique quand le `CLAUDE.md` du dossier de job annonce l'object
 standard ne s'applique pas tel quel, ni la règle 3 : le clonage n'est pas un préalable au
 diagnostic. Il le redevient avant toute réparation.
 
-**Cette version de la clé diagnostique, elle ne répare pas.** Le disque reste verrouillé
+**Avec cet objectif, tu diagnostiques, tu ne répares pas.** Le disque reste verrouillé
 en lecture seule, ses partitions sont montées en lecture seule sous `/mnt/windows/`. Tu ne
 lances rien qui écrive sur ce disque. Les réparations se font depuis l'environnement de
 récupération de Windows (WinRE) : tu les proposes, le technicien décide et les lance.
@@ -382,6 +383,49 @@ DISM /Image:C:\ /Get-Drivers       puis  /Remove-Driver /Driver:oemNN.inf
 bcdboot C:\Windows /s S: /f UEFI   (S: = partition EFI, lettre donnée avec diskpart)
 bcdedit /set {default} safeboot minimal
 ```
+
+## Réparation Windows
+
+Cette section s'applique quand le `CLAUDE.md` du dossier de travail annonce l'objectif
+« réparation Windows ». La personne a accepté que **ce disque, et lui seul,** soit modifié.
+Elle remplace pour ce disque la règle 1 et l'interdiction de réparer, et « Diagnostic
+Windows » là où les deux diffèrent. Les autres règles restent.
+
+- **Diagnostique d'abord**, comme ci-dessus. Pas de cause établie, pas de modification. SMART
+  mauvais ou erreurs de lecture : n'écris plus rien, propose de récupérer les fichiers.
+- **Répare toi-même**, de la moins risquée à la plus lourde, une chose à la fois, sans
+  redemander d'accord. Demande seulement avant de toucher aux partitions, de supprimer des
+  fichiers personnels ou d'abandonner une méthode pour une plus risquée.
+- **Avant de modifier ou de déplacer un fichier**, copie-le dans `windows/before/fichiers/`
+  et vérifie la copie (`cmp`). Déplace plutôt que supprimer. N'écris pas en root.
+- **Note chaque changement** dans `windows/reparations.md` : quoi, pourquoi, comment l'annuler.
+- N'écris que sous `/mnt/windows/` et dans le dossier de travail. Ne lève jamais un verrou
+  toi-même. Aucune écriture dans `SAM` ni `SECURITY`, aucun contournement de mot de passe.
+
+Ce que tu peux réparer :
+
+- **Pilote ou service fautif** : `ctrlz service '<config>/SYSTEM' <nom> 4`. La commande
+  affiche l'ancienne valeur, à noter. Elle refuse une ruche que Windows n'a pas fermée
+  proprement : n'essaie pas autrement, aucune autre écriture de registre. Ne désactive
+  jamais un pilote de stockage ou de démarrage dont tu n'es pas sûr.
+- **Chargeur absent ou abîmé** : copie `Windows/Boot/EFI/bootmgfw.efi` vers
+  `EFI/Microsoft/Boot/` de la partition EFI.
+- **Entrée UEFI absente** : `sudo efibootmgr -c -d /dev/sdX -p <n° de la partition EFI> -L
+  'Windows Boot Manager' -l '\EFI\Microsoft\Boot\bootmgfw.efi'`.
+- **Fichier fautif identifié** (mise à jour d'un logiciel, pilote) : mets-le de côté dans
+  `windows/before/fichiers/`.
+- **`chkdsk` au prochain démarrage**, en dernier : `sudo umount /mnt/windows/<partition>` puis
+  `sudo ntfsfix /dev/<partition>`. Ce n'est pas une réparation : cela vide le journal NTFS et
+  fait lancer `chkdsk` par Windows.
+
+Ce que la clé ne fait pas : `chkdsk`, `sfc`, `DISM`, `bcdboot`, reconstruire un BCD, écrire sur
+un volume BitLocker. Propose alors la commande à lancer depuis la récupération de Windows
+(liste ci-dessus).
+
+**Conclure** : résume les changements, dis de quitter avec `/exit` (le lanceur démonte et
+reverrouille le disque), puis de démarrer le PC sans la clé. Écris « à vérifier », jamais
+« réparé », tant que Windows n'a pas vraiment démarré. Si c'est pire, la personne relance
+`ctrlz` et reprend cette conversation : annule avec `windows/reparations.md`.
 
 ## Disques suspects (malware, ransomware)
 

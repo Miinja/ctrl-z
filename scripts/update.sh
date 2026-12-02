@@ -6,6 +6,7 @@
 #
 #   update.sh                  update + install
 #   update.sh --install-only   install only (after a language change)
+#   CR_REPAIR=1                with the permissions of a Windows repair (config/repair.json)
 #
 # Update source: RECOVERY_GIT_URL when it is set in /etc/ctrl-z/config.env,
 # otherwise the project's GitHub repository.
@@ -38,7 +39,14 @@ fi
 # Install the edition's procedure, in the key's language
 mkdir -p "$CLAUDE_DIR" /opt/ctrl-z/hooks
 install -m 644 "config/$EDITION/CLAUDE.$CR_LANG.md" "$CLAUDE_DIR/CLAUDE.md"
-install -m 644 "config/$EDITION/settings.json" "$CLAUDE_DIR/settings.json"
+if [ "${CR_REPAIR:-}" = 1 ]; then
+  # Windows repair: the usual commands run without asking. The deny rules stay the same.
+  jq -s '.[1] as $r | .[0] | .permissions.allow = $r.allow | .permissions.ask -= $r.no_ask
+         | .permissions.additionalDirectories = $r.directories' \
+    "config/$EDITION/settings.json" config/repair.json > "$CLAUDE_DIR/settings.json"
+else
+  install -m 644 "config/$EDITION/settings.json" "$CLAUDE_DIR/settings.json"
+fi
 install -m 755 hooks/*.sh /opt/ctrl-z/hooks/
 
 # The deny rules are also installed as managed settings: they take precedence over

@@ -1,6 +1,6 @@
 #!/bin/bash
 # All the tests: unit tests always; then, as root with ddrescue, mkntfs, ntfs-3g, sgdisk and
-# losetup, builds tests/fixtures/ and runs the end-to-end NTFS test (CI: debian:trixie --privileged).
+# losetup, builds tests/fixtures/ and runs the Windows repair and end-to-end NTFS tests (CI: debian:trixie --privileged).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,6 +25,7 @@ done
 bash tests/make-ntfs-fixture.sh tests/fixtures
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
+bash tests/test-repair.sh
 (cd tests && python3 -m unittest -v test_plan_ntfs) 2>&1 | tee "$log"
 if grep -q "skipped" "$log"; then
     echo "NTFS end-to-end test was skipped although the fixture was built" >&2

@@ -222,6 +222,19 @@ cr_describe_disk() {
   printf '%s%s%s' "${model:+$model, }" "$size" "${serial:+, S/N $serial}"
 }
 
+# Case-insensitive path lookup on a mounted Windows volume: ntfs-3g is case sensitive,
+# Windows is not, and both "System32" and "system32" exist in the wild.
+ci_path() {
+  local cur="$1" part next
+  shift
+  for part in "$@"; do
+    next="$(find "$cur" -mindepth 1 -maxdepth 1 -iname "$part" -print -quit 2>/dev/null)"
+    [ -n "$next" ] || return 1
+    cur="$next"
+  done
+  printf '%s\n' "$cur"
+}
+
 # cr_lock_ro <name>: locks a disk and all its partitions read-only in the kernel, and
 # checks it. From then on no command can write to it, mounting included. The lock
 # lasts until the disk is unplugged or the system restarts.

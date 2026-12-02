@@ -36,22 +36,10 @@ INV="$OUT/inventory.md"
 SUM="$OUT/summary.md"
 PARTS_JSON="$OUT/partitions.json"
 : > "$SUM"
+: > "$OUT/repair.tsv"   # role, device, state: for windows-repair.sh
 
 say() { printf '%s\n' "$@" >> "$INV"; }
 note() { printf -- '- %s\n' "$1" >> "$SUM"; }
-
-# Case-insensitive path lookup on a mounted Windows volume: ntfs-3g is case sensitive,
-# Windows is not, and both "System32" and "system32" exist in the wild.
-ci_path() {
-  local cur="$1" part next
-  shift
-  for part in "$@"; do
-    next="$(find "$cur" -mindepth 1 -maxdepth 1 -iname "$part" -print -quit 2>/dev/null)"
-    [ -n "$next" ] || return 1
-    cur="$next"
-  done
-  printf '%s\n' "$cur"
-}
 
 # mount_ro <device> <name>: mounts read-only under /mnt/windows/<name>, prints the folder
 mount_ro() {
@@ -156,6 +144,7 @@ inspect_esp() {  # <device> <name>
   local dir bcd
   dir="$(mount_ro "$1" "$2")" || { say "- $(t "Montage impossible" "Could not mount")"; note "$(t "Partition EFI $2 illisible" "EFI partition $2 unreadable")"; return; }
   say "- $(t "Montée en lecture seule sur" "Mounted read-only on") \`$dir\`"
+  [ "$kind" = esp ] && printf 'esp\t%s\t\n' "$1" >> "$OUT/repair.tsv"
   if ci_path "$dir" EFI Microsoft Boot bootmgfw.efi >/dev/null; then
     say "- Windows Boot Manager : \`EFI/Microsoft/Boot/bootmgfw.efi\` $(t "présent" "present")"
   else
@@ -200,6 +189,9 @@ inspect_ntfs() {  # <device> <name>
   say "- $(t "Montée en lecture seule sur" "Mounted read-only on") \`$dir\` — $(df -h --output=used,size "$dir" | tail -n 1 | awk '{print $1 " / " $2}') $(t "utilisés" "used")"
 
   # Legacy BIOS boot files (System Reserved partition, or C: itself)
+  if ci_path "$dir" bootmgr >/dev/null && ! ci_path "$dir" Windows System32 config SYSTEM >/dev/null; then
+    printf 'boot\t%s\t\n' "$dev" >> "$OUT/repair.tsv"
+  fi
   ci_path "$dir" bootmgr >/dev/null && say "- bootmgr $(t "présent (démarrage BIOS)" "present (BIOS boot)")"
   if cfg="$(ci_path "$dir" Boot BCD)"; then show_bcd "$cfg" "$name"; fi
   # Windows Recovery Environment on a recovery partition
@@ -230,15 +222,21 @@ inspect_ntfs() {  # <device> <name>
             "Windows found on $name: ${version:-?} (build ${build:-?}), PC \"${cname:-?}\", mounted read-only on $dir")"
 
   # Hibernation / Fast Startup: the volume is in use by a sleeping Windows.
+  local state=awake
   if hib="$(ci_path "$dir" hiberfil.sys)"; then
     sig="$(head -c 4 "$hib" 2>/dev/null | tr -cd 'A-Za-z')"
     case "$sig" in
       hibr|HIBR)
+        state=sleeping
         say "- **$(t "Windows en veille prolongée ou arrêté avec le démarrage rapide" "Windows hibernated or shut down with Fast Startup")** (hiberfil.sys : $sig)"
         note "$(t "$name : Windows en veille prolongée / démarrage rapide : aucune écriture sans risque" "$name: Windows hibernated / Fast Startup: no write is safe")" ;;
       *) say "- hiberfil.sys $(t "présent, pas d'hibernation en cours" "present, not hibernated")" ;;
     esac
   fi
+  case "$dev" in
+    /dev/mapper/*) printf 'bitlocker\t%s\t\n' "$dev" >> "$OUT/repair.tsv" ;;
+    *)             printf 'windows\t%s\t%s\n' "$dev" "$state" >> "$OUT/repair.tsv" ;;
+  esac
   if ci_path "$win" WinSxS pending.xml >/dev/null; then
     say "- **$(t "Mise à jour en attente" "Pending update")** (\`Windows/WinSxS/pending.xml\`)"
     note "$(t "$name : mise à jour Windows en attente (pending.xml)" "$name: pending Windows update (pending.xml)")"
@@ -282,6 +280,7 @@ inspect_bitlocker() {  # <device> <name>
     inspect_ntfs "$mapper" "ctrlz-bl-$2"
   else
     say "- $(t "Verrouillée : contenu illisible sans la clé de récupération" "Locked: content unreadable without the recovery key")"
+    printf 'bitlocker\t%s\t\n' "$1" >> "$OUT/repair.tsv"
     note "$(t "$2 : BitLocker VERROUILLÉE (clé de récupération nécessaire, à saisir dans le lanceur)" "$2: BitLocker LOCKED (recovery key needed, to be entered in the launcher)")"
   fi
 }

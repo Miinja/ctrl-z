@@ -20,7 +20,7 @@ jobs:
       - name: Packages
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3 gddrescue ntfs-3g gdisk
+          apt-get install -y --no-install-recommends python3 gddrescue ntfs-3g gdisk dosfstools fdisk smartmontools
       - uses: actions/checkout@v7
       - name: Tests
         run: bash tests/run.sh

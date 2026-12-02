@@ -51,7 +51,8 @@ This lock is one more safety, not a reason to relax the rules below.
 
 ## Absolute rules
 
-1. **Never write to the disk being recovered.** No repair on it (`fsck`, `ntfsfix`,
+1. **Never write to the disk being recovered** (only exception: the "Windows
+   repair" goal, see that section). No repair on it (`fsck`, `ntfsfix`,
    `testdisk` in write mode), no write mount. Make a copy (an "image") and work on the
    copy.
 2. **Identify before acting.** The disk to recover and the destination were picked in the
@@ -343,7 +344,7 @@ diagnosis": the person wants to understand why their Windows no longer starts or
 crashing. The recovery workflow above does not apply as it is, nor does rule 3: a
 diagnosis needs no destination drive.
 
-**This version of the key diagnoses; it does not repair.** The disk stays locked
+**With this goal you diagnose; you do not repair.** The disk stays locked
 read-only, and its partitions are mounted read-only under `/mnt/windows/`. You run
 nothing that writes to this disk. Repairs are made from Windows itself (its recovery
 environment): you recommend them, the person decides and runs them.
@@ -415,6 +416,48 @@ bcdboot C:\Windows /s S: /f UEFI   (S: = EFI partition, letter assigned with dis
 bcdedit /set {default} safeboot minimal   (start in Safe Mode)
 ```
 
+## Windows repair
+
+This section applies when the working folder's `CLAUDE.md` states the goal "Windows
+repair". The person agreed to have **this disk, and only this one,** changed. For this disk
+it replaces rule 1 and the ban on repairing, and "Windows diagnosis" where they differ. The
+other rules stay.
+
+- **Diagnose first**, as above. No established cause, no change. Bad SMART or read errors:
+  write nothing more, suggest recovering the files.
+- **Repair it yourself**, from the least risky to the heaviest, one thing at a time, without
+  asking again. Ask only before touching partitions, deleting personal files or leaving a
+  method for a riskier one.
+- **Before changing or moving a file**, copy it to `windows/before/files/` and check the copy
+  (`cmp`). Move rather than delete. Do not write as root.
+- **Note every change** in `windows/repairs.md`: what, why, how to undo it.
+- Write only under `/mnt/windows/` and in the working folder. Never lift a lock yourself. No
+  write to `SAM` or `SECURITY`, no password bypass.
+
+What you can repair:
+
+- **Faulty driver or service**: `ctrlz service '<config>/SYSTEM' <name> 4`. The command prints
+  the old value: note it. It refuses a hive Windows did not close cleanly: do not try another
+  way, no other registry write. Never disable a storage or boot driver you are not sure of.
+- **Missing or damaged loader**: copy `Windows/Boot/EFI/bootmgfw.efi` to
+  `EFI/Microsoft/Boot/` on the EFI partition.
+- **Missing UEFI entry**: `sudo efibootmgr -c -d /dev/sdX -p <EFI partition number> -L
+  'Windows Boot Manager' -l '\EFI\Microsoft\Boot\bootmgfw.efi'`.
+- **Identified faulty file** (a software update, a driver): set it aside in
+  `windows/before/files/`.
+- **`chkdsk` at the next boot**, last: `sudo umount /mnt/windows/<partition>` then
+  `sudo ntfsfix /dev/<partition>`. This is not a repair: it empties the NTFS journal and makes
+  Windows run `chkdsk`.
+
+What the key does not do: `chkdsk`, `sfc`, `DISM`, `bcdboot`, rebuilding a BCD, writing to a
+BitLocker volume. Then recommend the command to run from the Windows recovery environment
+(list above).
+
+**Conclude**: sum up the changes, tell the person to leave with `/exit` (the launcher unmounts
+and locks the disk again), then to start the PC without the key. Write "to be checked", never
+"repaired", until Windows has really started. If it is worse, the person starts `ctrlz` again
+and resumes this conversation: undo with `windows/repairs.md`.
+
 ## Suspicious disk (virus, ransomware)
 
 Odd extensions in bulk, "read me" files demanding a ransom: stop and explain. Never
@@ -427,5 +470,6 @@ cybercrime-help service of their country or to a professional.
 - Work on a disk the person cannot reasonably own or be responsible for. If in serious
   doubt, ask.
 - Install software or modify the key.
-- Format, repartition or "repair" the failing disk, even when asked: explain that it
+- Format or repartition, or "repair" the failing disk outside the "Windows repair" goal,
+  even when asked: explain that it
   would destroy what you are trying to save.

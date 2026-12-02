@@ -52,7 +52,8 @@ This lock is one more safety, not a reason to relax the rules below.
 
 ## Absolute rules
 
-1. **Never write to the source disk.** No `fsck`, `ntfsfix`, `testdisk` in write mode, `rw`
+1. **Never write to the source disk** (only exception: the "Windows
+   repair" goal, see that section). No `fsck`, `ntfsfix`, `testdisk` in write mode, `rw`
    mount, or direct repair on the original disk. Work on an image.
 2. **Identify before acting.** The source disk is designated by its **serial number**,
    picked by the technician in the launcher. `/dev/sdX` names change between boots: re-check the serial
@@ -314,7 +315,7 @@ diagnosis": the customer's computer no longer starts or keeps crashing. The stan
 workflow does not apply as it is, nor does rule 3: cloning is not a prerequisite for the
 diagnosis. It becomes one again before any repair.
 
-**This version of the key diagnoses; it does not repair.** The disk stays locked
+**With this goal you diagnose; you do not repair.** The disk stays locked
 read-only, its partitions are mounted read-only under `/mnt/windows/`. You run nothing
 that writes to this disk. Repairs are made from the Windows recovery environment
 (WinRE): you recommend them, the technician decides and runs them.
@@ -373,6 +374,48 @@ DISM /Image:C:\ /Get-Drivers       then  /Remove-Driver /Driver:oemNN.inf
 bcdboot C:\Windows /s S: /f UEFI   (S: = EFI partition, letter assigned with diskpart)
 bcdedit /set {default} safeboot minimal
 ```
+
+## Windows repair
+
+This section applies when the working folder's `CLAUDE.md` states the goal "Windows
+repair". The person agreed to have **this disk, and only this one,** changed. For this disk
+it replaces rule 1 and the ban on repairing, and "Windows diagnosis" where they differ. The
+other rules stay.
+
+- **Diagnose first**, as above. No established cause, no change. Bad SMART or read errors:
+  write nothing more, suggest recovering the files.
+- **Repair it yourself**, from the least risky to the heaviest, one thing at a time, without
+  asking again. Ask only before touching partitions, deleting personal files or leaving a
+  method for a riskier one.
+- **Before changing or moving a file**, copy it to `windows/before/files/` and check the copy
+  (`cmp`). Move rather than delete. Do not write as root.
+- **Note every change** in `windows/repairs.md`: what, why, how to undo it.
+- Write only under `/mnt/windows/` and in the working folder. Never lift a lock yourself. No
+  write to `SAM` or `SECURITY`, no password bypass.
+
+What you can repair:
+
+- **Faulty driver or service**: `ctrlz service '<config>/SYSTEM' <name> 4`. The command prints
+  the old value: note it. It refuses a hive Windows did not close cleanly: do not try another
+  way, no other registry write. Never disable a storage or boot driver you are not sure of.
+- **Missing or damaged loader**: copy `Windows/Boot/EFI/bootmgfw.efi` to
+  `EFI/Microsoft/Boot/` on the EFI partition.
+- **Missing UEFI entry**: `sudo efibootmgr -c -d /dev/sdX -p <EFI partition number> -L
+  'Windows Boot Manager' -l '\EFI\Microsoft\Boot\bootmgfw.efi'`.
+- **Identified faulty file** (a software update, a driver): set it aside in
+  `windows/before/files/`.
+- **`chkdsk` at the next boot**, last: `sudo umount /mnt/windows/<partition>` then
+  `sudo ntfsfix /dev/<partition>`. This is not a repair: it empties the NTFS journal and makes
+  Windows run `chkdsk`.
+
+What the key does not do: `chkdsk`, `sfc`, `DISM`, `bcdboot`, rebuilding a BCD, writing to a
+BitLocker volume. Then recommend the command to run from the Windows recovery environment
+(list above).
+
+**Conclude**: sum up the changes, tell the person to leave with `/exit` (the launcher unmounts
+and locks the disk again), then to start the PC without the key. Write "to be checked", never
+"repaired", until Windows has really started. If it is worse, the person starts `ctrlz` again
+and resumes this conversation: undo with `windows/repairs.md`.
 
 ## Suspicious disks (malware, ransomware)
 

@@ -4,6 +4,7 @@
 #   ctrlz                         start a session
 #   ctrlz lang fr|en              change the key's language
 #   ctrlz events <logs folder>    errors of a Windows installation's event logs
+#   ctrlz service <SYSTEM hive> <service> <0-4>   how a Windows service starts (repair)
 #   ctrlz plan <mode> <image> <mapfile> <dir>   rescue priorities (see ctrlz-plan.py)
 #   ctrlz plan init <size> <mapfile>            new rescue job: all-"?" mapfile
 #
@@ -56,6 +57,12 @@ if [ "${1:-}" = "events" ]; then
   t "Lecture des journaux (une à trois minutes)…" "Reading the logs (one to three minutes)…" >&2
   # python3-evtx 0.7.4 prints a SyntaxWarning of its own on Python 3.12+: harmless, hidden.
   CR_LANG="$CR_LANG" exec python3 -W ignore::SyntaxWarning "$CR_REPO/scripts/windows-inspect.py" events "$@"
+fi
+
+# --- Start of a Windows service or driver (Windows repair) --------------------------
+if [ "${1:-}" = "service" ]; then
+  shift
+  exec python3 "$CR_REPO/scripts/windows-service.py" "$@"
 fi
 
 # --- Rescue priorities: domains for ddrescue -m (run by Claude between passes) ------
@@ -141,11 +148,23 @@ else
 fi
 
 # From here on the questions are asked on a page, when the image has a browser.
-trap cr_gui_stop EXIT
+REPAIR_OPEN=""
+close_repair() {
+  [ -n "$REPAIR_OPEN" ] || return 0
+  if sudo "$CR_REPO/scripts/windows-repair.sh" close "$REPAIR_OPEN"; then
+    t "/dev/$REPAIR_OPEN : démonté et verrouillé en lecture seule." "/dev/$REPAIR_OPEN: unmounted and locked read-only."
+  else
+    t "/dev/$REPAIR_OPEN n'a pas pu être démonté : éteignez le PC avec la commande poweroff avant de débrancher." \
+      "/dev/$REPAIR_OPEN could not be unmounted: shut the PC down with the poweroff command before unplugging."
+  fi
+  REPAIR_OPEN=""
+  "$CR_REPO/scripts/update.sh" --install-only
+}
+trap 'cr_gui_stop; close_repair' EXIT
 cr_gui_start
 
 # --- Earlier conversation --------------------------------------------------------------
-RESUME_ID=""; RESUME_DIR=""; GOAL=""
+RESUME_ID=""; RESUME_DIR=""; GOAL=""; REPAIR=""
 items=(); conv_ids=(); conv_dirs=()
 while IFS=$'\t' read -r id dir label; do
   conv_ids+=("$id"); conv_dirs+=("$dir")
@@ -158,14 +177,17 @@ if [ "${#items[@]}" -gt 0 ]; then
     RESUME_ID="${conv_ids[conv-1]}"; RESUME_DIR="${conv_dirs[conv-1]}"
     GOAL="$(cat "$STATE/goal-${RESUME_DIR##*/}" 2>/dev/null || true)"
     # Only a diagnosis is kept on the key itself.
-    case "$RESUME_DIR" in "$HOME/ctrl-z-jobs/"*) GOAL=windows ;; esac
+    case "$RESUME_DIR" in "$HOME/ctrl-z-jobs/"*) [ "$GOAL" = repair ] || GOAL=windows ;; esac
   fi
 fi
 
 # --- What is this session for? -------------------------------------------------------
 [ -n "$GOAL" ] || ui_menu GOAL recover "$(t "Que voulez-vous faire ?" "What do you want to do?")" \
   recover "$(t "Récupérer des fichiers (disque abîmé, fichiers effacés)" "Recover files (damaged disk, deleted files)")" \
-  windows "$(t "Diagnostiquer un Windows qui ne démarre plus ou plante" "Diagnose a Windows that no longer starts or crashes")" || exit 1
+  windows "$(t "Diagnostiquer un Windows qui ne démarre plus ou plante" "Diagnose a Windows that no longer starts or crashes")" \
+  repair  "$(t "Réparer un Windows (Claude modifie le disque)" "Repair a Windows (Claude changes the disk)")" || exit 1
+# A repair is a diagnosis whose disk is opened for writing at the very end.
+if [ "$GOAL" = repair ]; then GOAL=windows; REPAIR=1; fi
 
 # --- Who and what --------------------------------------------------------------------
 if [ "$EDITION" = "business" ]; then
@@ -198,7 +220,10 @@ while :; do
   done < <(cr_list_disks "$KEY_DISK")
   items+=(rescan "$(t "Je viens de le brancher : actualiser la liste" "I just plugged it in: refresh the list")")
   items+=(none   "$(t "Aucun pour l'instant (fichier image, disque branché plus tard)" "None for now (image file, disk plugged in later)")")
-  if [ "$GOAL" = windows ]; then
+  if [ -n "$REPAIR" ]; then
+    question="$(t "Quel disque contient le Windows à réparer ? Il reste verrouillé en lecture seule jusqu'à votre accord." \
+                  "Which disk holds the Windows to repair? It stays locked read-only until you agree.")"
+  elif [ "$GOAL" = windows ]; then
     question="$(t "Sur quel disque Windows est-il installé ? Il sera verrouillé en lecture seule : le diagnostic ne modifie rien." \
                   "Which disk is Windows installed on? It will be locked read-only: the diagnosis changes nothing.")"
   else
@@ -211,6 +236,10 @@ done
 if [ "$SOURCE" = "none" ]; then
   SOURCE=""
 else
+  # Left open by a repair that was cut short: close it properly before locking.
+  if findmnt -rno TARGET,OPTIONS | grep -E '^/mnt/windows/[^ ]+ rw[, ]' | grep -q "^/mnt/windows/$SOURCE"; then
+    sudo "$CR_REPO/scripts/windows-repair.sh" close "$SOURCE" || true
+  fi
   if cr_lock_ro "$SOURCE"; then
     t "Disque à récupérer : /dev/$SOURCE, verrouillé en lecture seule." \
       "Disk to recover: /dev/$SOURCE, locked read-only."
@@ -373,6 +402,52 @@ if [ "$GOAL" = windows ] && [ -n "$SOURCE" ]; then
   fi
 fi
 
+# --- Windows repair: the disk is opened for writing -------------------------------------------
+if [ -n "$REPAIR" ]; then
+  why=""; wake=""; result=""
+  if [ -z "$SOURCE" ]; then
+    why="$(t "aucun disque désigné" "no disk designated")"
+  else
+    result="$(sudo RECOVERY_LANG="$RECOVERY_LANG" "$CR_REPO/scripts/windows-repair.sh" check "$SOURCE" "$job_dir/windows" 2>&1)"
+    case $? in
+      0) ;;
+      4) if ui_yesno "$(t "Windows est en veille prolongée ou arrêté avec le démarrage rapide. Réparer efface cette session endormie : ce qui n'y était pas enregistré sera perdu. Continuer ?" \
+                         "Windows is hibernated or shut down with Fast Startup. Repairing erases that sleeping session: anything unsaved in it is lost. Continue?")" no
+         then wake=--wake; else why="$result"; fi ;;
+      *) why="${result:-?}" ;;
+    esac
+  fi
+  if [ -z "$why" ]; then
+    ui_yesno "$(t "Claude va MODIFIER ce disque : /dev/$SOURCE — $(cr_describe_disk "$SOURCE").
+
+Les partitions, le démarrage et le registre sont sauvegardés d'abord, pas vos fichiers : s'ils n'ont pas de copie, récupérez-les avant. Continuer ?" \
+                 "Claude is about to CHANGE this disk: /dev/$SOURCE — $(cr_describe_disk "$SOURCE").
+
+Partitions, boot files and registry are saved first, your files are not: if they have no copy, recover them before. Continue?")" no \
+      || why="$(t "accord refusé" "not agreed")"
+  fi
+  if [ -z "$why" ]; then
+    cr_gui status "$(t "Sauvegarde avant réparation…" "Backup before the repair…")"
+    REPAIR_OPEN="$SOURCE"
+    if ! result="$(sudo RECOVERY_LANG="$RECOVERY_LANG" "$CR_REPO/scripts/windows-repair.sh" open "$SOURCE" "$job_dir/windows" $wake 2>&1)"; then
+      why="${result:-?}"
+      close_repair
+      # Mounted read-only again, for the diagnosis.
+      sudo RECOVERY_LANG="$RECOVERY_LANG" "$CR_REPO/scripts/windows-detect.sh" "$SOURCE" "$job_dir/windows" >/dev/null || true
+    fi
+  fi
+  if [ -n "$why" ]; then
+    REPAIR=""
+    ui_msg "$(t "Pas de réparation : $why
+
+La session continue en diagnostic, disque en lecture seule." "No repair: $why
+
+The session goes on as a diagnosis, disk read-only.")"
+  else
+    CR_REPAIR=1 "$CR_REPO/scripts/update.sh" --install-only
+  fi
+fi
+
 # --- Facts of this session, for Claude ----------------------------------------------------
 # Claude Code reads CLAUDE.md in its working folder: the choices made above reach it as
 # established facts instead of something it has to work out.
@@ -380,7 +455,10 @@ fi
   t "# Faits de cette session (écrits par le lanceur, ne pas modifier)" \
     "# Facts of this session (written by the launcher, do not edit)"
   echo
-  if [ -n "$SOURCE" ]; then
+  if [ -n "$REPAIR" ]; then
+    t "- **Disque à réparer** : \`/dev/$SOURCE\` — $(cr_describe_disk "$SOURCE"). La personne a accepté qu'il soit modifié. Ses partitions Windows et de démarrage sont montées en écriture sous \`/mnt/windows/\`." \
+      "- **Disk to repair**: \`/dev/$SOURCE\` — $(cr_describe_disk "$SOURCE"). The person agreed to have it changed. Its Windows and boot partitions are mounted writable under \`/mnt/windows/\`."
+  elif [ -n "$SOURCE" ]; then
     t "- **Disque à récupérer** : \`/dev/$SOURCE\` — $(cr_describe_disk "$SOURCE"). Désigné par l'utilisateur et verrouillé en lecture seule dans le noyau (\`blockdev --setro\`). Ne jamais tenter de lever ce verrou." \
       "- **Disk to recover**: \`/dev/$SOURCE\` — $(cr_describe_disk "$SOURCE"). Designated by the user and locked read-only in the kernel (\`blockdev --setro\`). Never try to lift this lock."
   else
@@ -393,10 +471,17 @@ fi
                           "- **Boot key**: \`/dev/$KEY_DISK\`. Neither a source nor a destination."
   if [ "$GOAL" = windows ]; then
     echo
+    if [ -n "$REPAIR" ]; then
+    t "## Objectif : réparation Windows" "## Goal: Windows repair"
+    echo
+    t "La personne a choisi « Réparer un Windows ». Suis la section « Réparation Windows » de ta procédure. Sauvegarde faite par le lanceur : \`${result##*$'\n'}\`." \
+      "The person chose \"Repair a Windows\". Follow the \"Windows repair\" section of your procedure. Backup made by the launcher: \`${result##*$'\n'}\`."
+    else
     t "## Objectif : diagnostic Windows (lecture seule)" "## Goal: Windows diagnosis (read-only)"
     echo
     t "La personne a choisi « Diagnostiquer un Windows ». Suis la section « Diagnostic Windows » de ta procédure. Cette version de la clé ne répare pas : tu diagnostiques et tu proposes, rien n'est écrit sur ce disque." \
       "The person chose \"Diagnose a Windows\". Follow the \"Windows diagnosis\" section of your procedure. This version of the key does not repair: you diagnose and recommend, nothing is written to this disk."
+    fi
     if [ -n "$WIN_SUMMARY" ]; then
       echo
       t "Inventaire fait par le lanceur (détail : \`windows/inventory.md\`) :" \
@@ -406,7 +491,7 @@ fi
     fi
   fi
 } > "$job_dir/CLAUDE.md"
-echo "$GOAL" > "$STATE/goal-${job_dir##*/}"
+if [ -n "$REPAIR" ]; then echo repair; else echo "$GOAL"; fi > "$STATE/goal-${job_dir##*/}"
 
 # The dialogs are over: start Claude Code on a clean screen.
 cr_gui_stop
@@ -439,6 +524,7 @@ else
   claude "$@"
 fi
 status=$?
+close_repair
 
 # --- Closing ---------------------------------------------------------------------------------
 [ "$EDITION" = "business" ] || exit "$status"

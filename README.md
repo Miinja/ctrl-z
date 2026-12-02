@@ -164,7 +164,7 @@ type `ctrlz`.
    is kept with its password and comes back at the next boot (**not tried yet**).
 3. **Update** of the key.
 4. **Earlier conversation**, if the key has any: pick one to resume it, with its job folder
-   (the disk and destination are picked again; **not tried yet**). Otherwise **goal**: recover files, or diagnose a Windows installation that no longer boots.
+   (the disk and destination are picked again; **not tried yet**). Otherwise **goal**: recover files, or diagnose or repair a Windows installation that no longer boots.
 5. **Disk to recover**, picked from a list (size, model, connection, serial number), locked
    read-only at once.
 6. **Destination**, among the partitions of the other disks; a destination too small is
@@ -198,7 +198,7 @@ Claude follows its procedure (`config/<edition>/CLAUDE.<language>.md`):
 ### Windows diagnosis
 
 For a PC that no longer boots, loops on automatic repair, shows blue screens or crashes.
-**This version diagnoses and recommends; it repairs nothing**: the disk stays read-only.
+The **diagnosis** leaves the disk read-only and recommends.
 
 1. **BitLocker**: the recovery key is asked by the assistant and passed to `cryptsetup`
    without going through Claude; it is neither stored nor logged.
@@ -209,6 +209,16 @@ For a PC that no longer boots, loops on automatic repair, shows blue screens or 
 4. **Conclusion** in `windows/diagnostic.md`: evidence, probable cause, repairs from least
    to most risky, with the commands to type in the Windows recovery environment (`chkdsk`,
    `sfc`, `DISM`, `bcdboot`…).
+
+### Repairing a Windows
+
+Third goal of the menu (**not tried on a real disk yet**). Same steps, then a single agreement
+with the model and serial number: the assistant saves partitions, boot files and registry,
+checks the copies, and opens for writing only the Windows and boot partitions of that disk.
+Claude repairs without asking at every command (faulty driver or service, EFI loader, faulty
+file, `chkdsk` at the next boot), keeps a copy of every changed file and notes how to undo.
+Refused when SMART reports a failure or Windows is encrypted with BitLocker. `chkdsk`, `sfc`,
+`DISM` and `bcdboot` still run from Windows. This mode does not back up personal files.
 
 ## At the workshop PC: /ctrlz
 
@@ -318,6 +328,8 @@ scripts/
   conversations.py       Claude conversations that can be resumed
   windows-detect.sh      Read-only inventory of a Windows installation
   windows-inspect.py     Registry, BCD and event logs (read-only)
+  windows-repair.sh      Backup, then writable opening of a Windows to repair
+  windows-service.py     Start of a Windows service (`ctrlz service`)
   bitlocker-open.sh      Read-only BitLocker unlock
   make-key.sh            Creating a key from Linux
   update-keys.sh         Updating plugged-in keys without booting them
