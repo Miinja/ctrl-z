@@ -102,6 +102,8 @@ ask confirm "Pour confirmer, retapez le nom du périphérique ($DEV) :" "To conf
 [ "$confirm" = "$DEV" ] || { t "Annulé." "Cancelled."; exit 1; }
 
 t "→ Écriture de l'image ($EDITION)…" "→ Writing the image ($EDITION)…"
+# The partitions first: their old file systems would be found again on the key's first boot.
+for part in $(lsblk -lnpo NAME "$DEV" | sed 1d); do wipefs -aq "$part"; done
 wipefs -aq "$DEV"
 dd if="$ISO" of="$DEV" bs=4M conv=fsync status=progress
 

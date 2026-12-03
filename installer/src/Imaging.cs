@@ -108,6 +108,30 @@ namespace CtrlZ
             }
         }
 
+        public const int WipeLength = 16 * 1024 * 1024;        // a whole LUKS2 header
+        const long PersistenceStart = 3072L * 1024 * 1024;     // RESERVE_MIB in scripts/firstboot.sh
+
+        /// <summary>Erases the start of every old partition, and the copy of a GPT at the end of the
+        /// disk. The image only covers the beginning of the key: without this, the first boot puts
+        /// its new partitions where the old ones were and finds their file systems again.</summary>
+        public static void WipeOld(Stream target, byte[] oldStart, long size)
+        {
+            // Also where a key erased by an older installer kept its persistence, no longer listed.
+            var starts = new SortedSet<long> { PersistenceStart, size - BlobArea };
+            if (oldStart.Length >= 512 && oldStart[510] == 0x55 && oldStart[511] == 0xAA)
+                for (int i = 0; i < 4; i++)
+                    starts.Add(BitConverter.ToUInt32(oldStart, 0x1BE + 16 * i + 8) * 512L);
+            var zeros = new byte[Chunk];
+            foreach (long start in starts)
+            {
+                if (start <= 0 || start >= size) continue;
+                long end = Math.Min(start / 4096 * 4096 + WipeLength, size);
+                target.Position = start / 4096 * 4096;
+                while (target.Position < end) target.Write(zeros, 0, (int)Math.Min(zeros.Length, end - target.Position));
+            }
+            target.Flush();
+        }
+
         // MBR entries 3 and 4: the persistence (type 0x83) and CTRL-Z (type 0x07) partitions
         // that the key's first boot appends after the image. An update must keep them.
         const int KeyEntries = 0x1DE, KeyEntriesLength = 32;

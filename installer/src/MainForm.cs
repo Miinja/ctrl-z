@@ -514,7 +514,7 @@ namespace CtrlZ
             UsbDisk target = disk;
             if (target == null) { ChooseDisk(); return; }
             string edition = Edition;
-            byte[] blob = null, keyStart = null;
+            byte[] blob = null, keyStart = null, oldStart = null;
             if (update)
             {
                 try { keyStart = Disks.ReadStart(target, 65536); }
@@ -576,8 +576,14 @@ namespace CtrlZ
                                                   "This key is too small: at least " + need + " is needed (image + persistence space)."));
                     }
 
+                    if (!update) oldStart = Disks.ReadStart(target, 4096);
                     using (RawDisk raw = Disks.OpenForWrite(target, update))
                     {
+                        if (!update)
+                        {
+                            Progress(1, L.T("Effacement de l'ancien contenu", "Erasing the old content"), 0, 0);
+                            Imaging.WipeOld(raw.Stream, oldStart, target.Size);
+                        }
                         string sha = Imaging.Write(image, raw.Stream, blob, delegate(long d, long t) { Progress(1, L.T("Écriture de la clé", "Writing the key"), d, t); }, keyStart);
                         raw.Stream.Flush(true);
                         if (!Imaging.Verify(raw.Stream, length, sha, blob, delegate(long d, long t) { Progress(2, L.T("Relecture de contrôle", "Verifying"), d, t); }))

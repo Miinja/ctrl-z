@@ -153,7 +153,13 @@ namespace CtrlZ
                             SafeFileHandle v = Open(vol, GENERIC_READ | GENERIC_WRITE);
                             if (v.IsInvalid) continue;
                             int ret;
-                            if (!DeviceIoControl(v, FSCTL_LOCK_VOLUME, null, 0, null, 0, out ret, IntPtr.Zero))
+                            bool locked = DeviceIoControl(v, FSCTL_LOCK_VOLUME, null, 0, null, 0, out ret, IntPtr.Zero);
+                            for (int i = 0; i < 10 && !locked; i++)
+                            {
+                                System.Threading.Thread.Sleep(300);   // File Explorer or an antivirus soon lets go
+                                locked = DeviceIoControl(v, FSCTL_LOCK_VOLUME, null, 0, null, 0, out ret, IntPtr.Zero);
+                            }
+                            if (!locked)
                             {
                                 v.Dispose();
                                 throw new IOException(L.T("Un fichier de la clé est ouvert par un autre programme. Fermez-le (Explorateur compris) et recommencez.",

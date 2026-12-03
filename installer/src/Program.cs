@@ -124,6 +124,18 @@ namespace CtrlZ
                         var back = new byte[marker.Length];
                         target.Position = dataStart; target.Read(back, 0, back.Length);
                         log.WriteLine("update_persistence_intact: " + (System.Text.Encoding.ASCII.GetString(back) == "PERSISTENCE-DATA"));
+
+                        // Erase: the same partition must not be found again by the first boot.
+                        long size = dataStart + 2 * Imaging.WipeLength + 512;
+                        target.SetLength(size);
+                        target.Position = size - 512; target.Write(marker, 0, marker.Length);   // GPT copy at the end
+                        Imaging.WipeOld(target, keyStart, size);
+                        target.Position = dataStart; target.Read(back, 0, back.Length);
+                        bool gone = Array.TrueForAll(back, delegate(byte b) { return b == 0; });
+                        target.Position = size - 512; target.Read(back, 0, back.Length);
+                        log.WriteLine("erase_old_partition_gone: " + gone);
+                        log.WriteLine("erase_disk_end_gone: " + Array.TrueForAll(back, delegate(byte b) { return b == 0; }));
+                        log.WriteLine("erase_stays_in_disk: " + (target.Length == size));
                     }
                 }
                 var iso = new byte[65536];

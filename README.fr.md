@@ -114,7 +114,8 @@ administrateur, onglet **Clé USB** :
 1. **Édition** : Particulier ou Entreprise ;
 2. **Clé USB** : « Choisir la clé… ». Elle sera entièrement effacée ;
 3. **Effacer et écrire** : l'installeur télécharge l'image, vérifie son empreinte, l'écrit,
-   puis relit la clé pour contrôle. L'anneau autour de la touche Z suit l'avancement.
+   puis relit la clé pour contrôle. Les restes d'une ancienne clé (persistance, partition
+   `CTRL-Z`) sont effacés aussi : rien à supprimer à la main. L'anneau autour de la touche Z suit l'avancement.
 
 **Mettre à jour une clé déjà utilisée** : choisissez-la, puis « Mettre à jour ».
 Seul le système est remplacé par la dernière version, dans l'édition de la clé ; la

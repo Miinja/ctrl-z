@@ -110,7 +110,8 @@ administrator, **USB key** tab:
 1. **Edition**: Personal or Business;
 2. **USB key**: "Select the key…". It will be erased completely;
 3. **Erase and write**: the installer downloads the image, checks its fingerprint, writes it,
-   then reads the key back to check it. The ring around the Z key follows the progress.
+   then reads the key back to check it. What is left of a former key (persistence, `CTRL-Z`
+   partition) is erased too: nothing to delete by hand. The ring around the Z key follows the progress.
 
 **Updating a key already in use**: select it, then "Update". Only the system is
 replaced by the latest version, in the key's edition; the Claude sign-in, the settings, the

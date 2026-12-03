@@ -185,10 +185,13 @@ if [ "$LUKS" = 1 ]; then
   until cryptsetup open "$PART" cr-persistence; do :; done
   TARGET=/dev/mapper/cr-persistence
 fi
-mkfs.ext4 -q -L persistence "$TARGET"
-
+# -F: on a rewritten key, an old file system may still be there. Without it mkfs asks, takes
+# Enter for a no, and the old persistence would come back.
 MNT="$(mktemp -d)"
-mount "$TARGET" "$MNT"
+if ! mkfs.ext4 -F -q -L persistence "$TARGET" || ! mount "$TARGET" "$MNT"; then
+  ui_msg "$(t "Création de la persistance impossible sur $PART." "Could not create the persistence on $PART.")"
+  exit 0
+fi
 cat > "$MNT/persistence.conf" <<'EOF'
 /home
 /etc/ctrl-z
